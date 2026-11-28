@@ -1,7 +1,8 @@
 import './ImportarOfxPage.css';
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OfxPrevia, type LinhaPreviaOfx } from '../components/OfxPrevia';
+import { SelecionarArquivoExtrato } from '../components/SelecionarArquivoExtrato';
 import { Alerta, Botao, Cartao, CampoSelect, EstadoVazio, TituloPagina } from '../components/ui';
 import { desfazerImportacao, sugerirCategoria, sugerirTags } from '../domain/csv';
 import { formatarData, hojeISO } from '../domain/date';
@@ -42,8 +43,6 @@ export function ImportarOfxPage() {
   const [categoriasEscolhidas, setCategoriasEscolhidas] = useState<Record<number, string>>({});
   const [erro, setErro] = useState<string | null>(null);
   const [resumo, setResumo] = useState<Resumo | null>(null);
-  const [arrastando, setArrastando] = useState(false);
-  const entrada = useRef<HTMLInputElement>(null);
 
   const ultimaImportacao = estado.importacoes[estado.importacoes.length - 1];
   const extrato = arquivo?.contas[contaArquivo] ?? null;
@@ -56,8 +55,7 @@ export function ImportarOfxPage() {
     setCategoriasEscolhidas({});
   };
 
-  const carregarArquivo = async (file: File | undefined) => {
-    if (!file) return;
+  const carregarArquivo = async (file: File) => {
     setErro(null);
     setResumo(null);
     const valido = validarArquivoOfx(file.name, file.size);
@@ -136,12 +134,6 @@ export function ImportarOfxPage() {
     setResumo(null);
   };
 
-  const soltar = (e: DragEvent) => {
-    e.preventDefault();
-    setArrastando(false);
-    void carregarArquivo(e.dataTransfer.files[0]);
-  };
-
   const conferencia = resumo ? conferirSaldo(estado, resumo.contaId, resumo.saldoFinal) : null;
   const dataSaldo = resumo?.saldoFinal?.data ? ` em ${formatarData(resumo.saldoFinal.data)}` : '';
 
@@ -200,32 +192,7 @@ export function ImportarOfxPage() {
                   </option>
                 ))}
               </CampoSelect>
-              <div
-                className={`ofx-pagina__soltar ${arrastando ? 'ofx-pagina__soltar--ativo' : ''}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setArrastando(true);
-                }}
-                onDragLeave={() => setArrastando(false)}
-                onDrop={soltar}
-              >
-                <p className="ofx-pagina__texto">Arraste um arquivo .ofx ou .qfx aqui ou</p>
-                <Botao variante="secundario" onClick={() => entrada.current?.click()}>
-                  Selecionar arquivo
-                </Botao>
-                <input
-                  ref={entrada}
-                  type="file"
-                  accept=".ofx,.qfx"
-                  aria-label="Arquivo OFX"
-                  className="ofx-pagina__oculto"
-                  onChange={(e) => {
-                    void carregarArquivo(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-                {nomeArquivo ? <p className="ofx-pagina__nota">Arquivo: {nomeArquivo}</p> : null}
-              </div>
+              <SelecionarArquivoExtrato formato="OFX" nomeArquivo={nomeArquivo} carregarArquivo={carregarArquivo} informarErro={setErro} />
             </div>
           </Cartao>
         )}

@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CsvMapeamento } from '../components/CsvMapeamento';
 import { CsvPrevia, type LinhaPrevia } from '../components/CsvPrevia';
 import { Alerta, Botao, Cartao, CampoSelect, TituloPagina } from '../components/ui';
 import { EmptyState } from '../components/EmptyState';
+import { SelecionarArquivoExtrato } from '../components/SelecionarArquivoExtrato';
 import {
   adivinharMapeamento,
   decodificar,
@@ -47,8 +48,6 @@ export function ImportarCsvPage() {
   const [categoriasEscolhidas, setCategoriasEscolhidas] = useState<Record<number, string>>({});
   const [erro, setErro] = useState<string | null>(null);
   const [resumo, setResumo] = useState<Resumo | null>(null);
-  const [arrastando, setArrastando] = useState(false);
-  const entrada = useRef<HTMLInputElement>(null);
 
   const ultimaImportacao = estado.importacoes[estado.importacoes.length - 1];
 
@@ -60,8 +59,7 @@ export function ImportarCsvPage() {
     setCategoriasEscolhidas({});
   };
 
-  const carregarArquivo = async (arquivo: File | undefined) => {
-    if (!arquivo) return;
+  const carregarArquivo = async (arquivo: File) => {
     setErro(null);
     setResumo(null);
     const valido = validarArquivo(arquivo.name, arquivo.size);
@@ -138,12 +136,6 @@ export function ImportarCsvPage() {
     setResumo(null);
   };
 
-  const soltar = (e: DragEvent) => {
-    e.preventDefault();
-    setArrastando(false);
-    void carregarArquivo(e.dataTransfer.files[0]);
-  };
-
   return (
     <div>
       <TituloPagina>Importar CSV</TituloPagina>
@@ -186,32 +178,7 @@ export function ImportarCsvPage() {
                   </option>
                 ))}
               </CampoSelect>
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setArrastando(true);
-                }}
-                onDragLeave={() => setArrastando(false)}
-                onDrop={soltar}
-                className={`importar-soltar${arrastando ? ' importar-soltar--ativo' : ''}`}
-              >
-                <p className="importar-soltar-texto">Arraste um arquivo .csv aqui ou</p>
-                <Botao variante="secundario" onClick={() => entrada.current?.click()}>
-                  Selecionar arquivo
-                </Botao>
-                <input
-                  ref={entrada}
-                  type="file"
-                  accept=".csv,text/csv"
-                  aria-label="Arquivo CSV"
-                  className="importar-oculto"
-                  onChange={(e) => {
-                    void carregarArquivo(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-                {nomeArquivo ? <p className="importar-arquivo-nome">Arquivo: {nomeArquivo}</p> : null}
-              </div>
+              <SelecionarArquivoExtrato formato="CSV" nomeArquivo={nomeArquivo} carregarArquivo={carregarArquivo} informarErro={setErro} />
             </div>
           </Cartao>
         )}
