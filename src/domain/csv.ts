@@ -213,7 +213,7 @@ export function interpretarLinhas(linhas: string[][], m: MapeamentoCsv): LinhaIn
   return resultado;
 }
 
-const chaveDuplicata = (data: string, efeito: Centavos, descricao: string) => `${data}|${efeito}|${normalizarTexto(descricao)}`;
+export const chaveDuplicata = (data: string, efeito: Centavos, descricao: string) => `${data}|${efeito}|${normalizarTexto(descricao)}`;
 
 /** Mesma conta, mesma data, mesmo valor e mesma descrição normalizada. */
 export function marcarDuplicatas(linhas: LinhaInterpretada[], estado: AppState, contaId: string): Set<number> {
@@ -296,9 +296,19 @@ export function desfazerImportacao(estado: AppState, importacaoId: string): Resu
   const importacao = estado.importacoes.find((i) => i.id === importacaoId);
   if (!importacao) return falha('Importação não encontrada.');
   const ids = new Set(importacao.transacaoIds);
+  const conciliacoes = estado.conciliacoes;
+  if (conciliacoes?.fechadas.some((c) => c.transacaoIds.some((id) => ids.has(id)))) {
+    return falha('Reabra a conciliação que contém lançamentos desta importação antes de desfazê-la.');
+  }
+  const rascunhos = conciliacoes && Object.fromEntries(
+    Object.entries(conciliacoes.rascunhos).map(([contaId, rascunho]) => [
+      contaId, { ...rascunho, marcadas: rascunho.marcadas.filter((id) => !ids.has(id)) },
+    ]),
+  );
   return ok({
     ...estado,
     transacoes: estado.transacoes.filter((t) => !ids.has(t.id)),
     importacoes: estado.importacoes.filter((i) => i.id !== importacaoId),
+    ...(conciliacoes && rascunhos ? { conciliacoes: { ...conciliacoes, rascunhos } } : {}),
   });
 }

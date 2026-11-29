@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AcoesImportacaoExtrato } from '../components/AcoesImportacaoExtrato';
 import { CsvMapeamento } from '../components/CsvMapeamento';
 import { CsvPrevia, type LinhaPrevia } from '../components/CsvPrevia';
 import { Alerta, Botao, Cartao, CampoSelect, TituloPagina } from '../components/ui';
@@ -19,7 +20,7 @@ import {
   validarArquivo,
 } from '../domain/csv';
 import { hojeISO } from '../domain/date';
-import type { MapeamentoCsv } from '../domain/types';
+import { falha, type AppState, type MapeamentoCsv } from '../domain/types';
 import { lerArquivoBuffer } from '../lib/download';
 import { useEstado, useStore } from '../state/store';
 import './ImportarCsvPage.css';
@@ -110,12 +111,16 @@ export function ImportarCsvPage() {
   const comErro = linhas.filter((l) => l.erro).length;
   const ignoradas = linhas.length - aImportar.length - comErro;
 
-  const confirmar = () => {
-    if (!mapeamento) return;
+  const criarLote = (s: AppState) => {
+    if (!mapeamento) return falha('Confira o mapeamento do arquivo.');
     const itens = aImportar.map((l) => ({ data: l.data!, descricao: l.descricao, valor: l.valor, tipo: l.tipo, categoriaId: l.categoriaId ?? '', tags: l.tags }));
+    return importarTransacoes(s, contaEfetiva, itens, mapeamento, hojeISO());
+  };
+
+  const confirmar = () => {
     let criada = '';
     const r = store.aplicar((s) => {
-      const imp = importarTransacoes(s, contaEfetiva, itens, mapeamento, hojeISO());
+      const imp = criarLote(s);
       if (!imp.ok) return imp;
       criada = imp.valor.importacao.id;
       return { ok: true, valor: imp.valor.estado };
@@ -125,7 +130,7 @@ export function ImportarCsvPage() {
       return;
     }
     setErro(null);
-    setResumo({ importacaoId: criada, importadas: itens.length, ignoradas, comErro });
+    setResumo({ importacaoId: criada, importadas: aImportar.length, ignoradas, comErro });
     reiniciar();
   };
 
@@ -206,14 +211,14 @@ export function ImportarCsvPage() {
                   onCategoria={(i, c) => setCategoriasEscolhidas((s) => ({ ...s, [i]: c }))}
                 />
               )}
-              <div className="importar-acoes">
+              <AcoesImportacaoExtrato className="importar-acoes" contaId={contaEfetiva} linhas={linhas} criarLote={criarLote} informarErro={setErro}>
                 <Botao disabled={aImportar.length === 0} onClick={confirmar}>
                   {aImportar.length === 1 ? 'Importar 1 transação' : `Importar ${aImportar.length} transações`}
                 </Botao>
                 <Botao variante="secundario" onClick={reiniciar}>
                   Cancelar
                 </Botao>
-              </div>
+              </AcoesImportacaoExtrato>
             </Cartao>
           </>
         ) : null}

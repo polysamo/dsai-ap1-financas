@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Alerta, Botao, CampoSelect, CampoTexto, Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
 import {
@@ -30,7 +30,8 @@ import './ConciliacaoPage.css';
 export function ConciliacaoPage() {
   const estado = useEstado();
   const contas = ordenarContas(estado.contas.filter((c) => !c.arquivada && c.tipo !== 'cartao'));
-  const [contaId, setContaId] = useState('');
+  const [parametros, setParametros] = useSearchParams();
+  const contaId = parametros.get('conta');
   const conta = contas.find((c) => c.id === contaId) ?? contas[0];
 
   return (
@@ -50,7 +51,11 @@ export function ConciliacaoPage() {
         </EstadoVazio>
       ) : (
         <>
-          <CampoSelect label="Conta" value={conta.id} onChange={(e) => setContaId(e.target.value)}>
+          <CampoSelect label="Conta" value={conta.id} onChange={(e) => {
+            const novos = new URLSearchParams(parametros);
+            novos.set('conta', e.target.value);
+            setParametros(novos, { replace: true });
+          }}>
             {contas.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nome}
@@ -85,6 +90,9 @@ function PainelConta({ contaId }: { contaId: string }) {
   const [textoExtrato, setTextoExtrato] = useState('');
   const [toleranciaTxt, setToleranciaTxt] = useState(String(TOLERANCIA_PADRAO));
   const [sugestao, setSugestao] = useState<Sugestao | null>(null);
+
+  useEffect(() => setDataTxt(salvo.data), [salvo.data]);
+  useEffect(() => setSaldoTxt(salvo.saldoExtrato === null ? '' : valorParaCampo(salvo.saldoExtrato)), [salvo.saldoExtrato]);
 
   const saldoDigitado = saldoTxt.trim() === '' ? null : parseValor(saldoTxt);
   const saldoInvalido = saldoTxt.trim() !== '' && saldoDigitado === null;
