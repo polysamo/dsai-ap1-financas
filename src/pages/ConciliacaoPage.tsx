@@ -5,6 +5,7 @@ import { Alerta, Botao, CampoSelect, CampoTexto, Cartao, EstadoVazio, TituloPagi
 import {
   TOLERANCIA_PADRAO,
   calcularConciliacao,
+  contasConciliaveis,
   descartarRascunho,
   fecharConciliacao,
   historicoConta,
@@ -20,7 +21,7 @@ import {
   type ParSugerido,
   type Rascunho,
 } from '../domain/conciliacao';
-import { efeitoTransacao, ordenarContas } from '../domain/contas';
+import { efeitoTransacao } from '../domain/contas';
 import { formatarData } from '../domain/date';
 import { formatarMoeda, parseValor, valorParaCampo } from '../domain/money';
 import type { AppState, Resultado } from '../domain/types';
@@ -29,7 +30,7 @@ import './ConciliacaoPage.css';
 
 export function ConciliacaoPage() {
   const estado = useEstado();
-  const contas = ordenarContas(estado.contas.filter((c) => !c.arquivada && c.tipo !== 'cartao'));
+  const contas = contasConciliaveis(estado.contas);
   const [parametros, setParametros] = useSearchParams();
   const contaId = parametros.get('conta');
   const conta = contas.find((c) => c.id === contaId) ?? contas[0];

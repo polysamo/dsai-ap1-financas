@@ -1,9 +1,9 @@
 import { ID_OUTROS_DESPESA, ID_OUTROS_RECEITA } from '../data/categoriasPadrao';
-import { efeitoTransacao } from './contas';
+import { efeitoTransacao, ordenarContas, saldoConta } from './contas';
 import { dataValida, diasEntre } from './date';
 import { novoId, proximoTempo } from './id';
 import { parseValor } from './money';
-import { falha, ok, type AppState, type Centavos, type DataISO, type Resultado, type Transacao } from './types';
+import { falha, ok, type AppState, type Centavos, type Conta, type DataISO, type Resultado, type Transacao } from './types';
 
 export const DESCRICAO_AJUSTE = 'Ajuste de conciliação';
 export const TOLERANCIA_PADRAO = 2;
@@ -50,6 +50,49 @@ export function historicoConta(estado: AppState, contaId: string): Conciliacao[]
   return lista(estado)
     .fechadas.filter((c) => c.contaId === contaId)
     .sort((a, b) => b.criadaEm - a.criadaEm);
+}
+
+export function contasConciliaveis(contas: Conta[]): Conta[] {
+  return ordenarContas(contas.filter((conta) => !conta.arquivada && conta.tipo !== 'cartao'));
+}
+
+type StatusConciliacao = { conta: Conta } & (
+  | { extrato: null }
+  | { extrato: Conciliacao; saldoDivergente: boolean; temPendenciasPosteriores: boolean }
+);
+
+export function statusConciliacaoPorConta(estado: AppState): StatusConciliacao[] {
+  return contasConciliaveis(estado.contas).map((conta): StatusConciliacao => {
+    const historico = historicoConta(estado, conta.id);
+    // Em caso de empate entre datas de extrato, prevalece a ordem do histórico.
+    const extrato = historico.reduce<Conciliacao | null>(
+      (maisRecente, fechamento) => !maisRecente || fechamento.data > maisRecente.data ? fechamento : maisRecente,
+      null,
+    );
+    if (extrato === null) return { conta, extrato };
+
+    const transacoes = estado.transacoes.filter((t) => t.contaId === conta.id);
+    const transferencias = (estado.transferencias ?? []).filter(
+      (t) => t.contaOrigemId === conta.id || t.contaDestinoId === conta.id,
+    );
+    const pagamentosFatura = estado.pagamentosFatura.filter(
+      (p) => p.contaOrigemId === conta.id || p.contaCartaoId === conta.id,
+    );
+    const saldoNaData = saldoConta({
+      contas: [conta],
+      transacoes: transacoes.filter((t) => t.data <= extrato.data),
+      transferencias: transferencias.filter((t) => t.data <= extrato.data),
+      pagamentosFatura: pagamentosFatura.filter((p) => p.data <= extrato.data),
+    }, conta.id);
+
+    const conciliadas = new Set(historico.flatMap((fechamento) => fechamento.transacaoIds));
+    const temPendenciasPosteriores =
+      transacoes.some((t) => t.data > extrato.data && !conciliadas.has(t.id)) ||
+      transferencias.some((t) => t.data > extrato.data) ||
+      pagamentosFatura.some((p) => p.contaOrigemId === conta.id && p.data > extrato.data);
+
+    return { conta, extrato, saldoDivergente: saldoNaData !== extrato.saldoExtrato, temPendenciasPosteriores };
+  });
 }
 
 /** Verdadeiro quando a transação pertence a uma conciliação fechada (não pode ser editada nem excluída). */

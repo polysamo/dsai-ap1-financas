@@ -4,6 +4,7 @@ import { GraficoDespesasPorCategoria, GraficoReceitasDespesas } from '../compone
 import { ProjecaoCard } from '../components/ProjecaoCard';
 import { RecorrenciasPanel } from '../components/RecorrenciasPanel';
 import { BarraEdicao, CartoesOcultos, ControlesCartao } from '../components/dashboard/EdicaoDashboard';
+import { StatusConciliacaoCard } from '../components/dashboard/StatusConciliacaoCard';
 import { usePreferenciasDashboard } from '../components/dashboard/usePreferenciasDashboard';
 import { Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
 import { KpiCard, MonthPicker } from '../components/novos';
@@ -155,6 +156,8 @@ export function DashboardPage() {
         return <ProjecaoCard projecao={projecao} categorias={estado.categorias} />;
       case 'recorrencias':
         return <RecorrenciasPanel />;
+      case 'status-conciliacao':
+        return <StatusConciliacaoCard estado={estado} />;
       default:
         return null;
     }

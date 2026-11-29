@@ -148,6 +148,38 @@
   color: var(--cor-texto-suave);
 }
 
+.dashboard__conciliacao-conta {
+  display: grid;
+  gap: var(--esp-2);
+  padding-block: var(--esp-3);
+  border-top: 1px solid var(--cor-borda);
+  overflow-wrap: anywhere;
+}
+
+.dashboard__conciliacao-conta > p {
+  margin: 0;
+}
+
+.dashboard__conciliacao-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2) var(--esp-4);
+  margin: 0;
+}
+
+.dashboard__conciliacao-resumo dd {
+  margin: 0;
+}
+
+.dashboard__conciliacao-aviso {
+  color: var(--cor-aviso);
+  font-weight: 500;
+}
+
+.dashboard__conciliacao-conta > a {
+  justify-self: start;
+}
+
 .dashboard__mes { display: flex; justify-content: flex-start; }
 .dashboard__acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--esp-2); }
 .dashboard__cartoes { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: var(--esp-4); }
