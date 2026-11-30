@@ -10,6 +10,7 @@ import { BarraInferior } from './layout/BarraInferior';
 import { Cabecalho } from './layout/Cabecalho';
 import { CarregandoRota } from './layout/CarregandoRota';
 import { LimiteDeErro } from './layout/LimiteDeErro';
+import { MenuPersonalizado } from './layout/MenuPersonalizado';
 import { Sidebar } from './layout/Sidebar';
 import { usePreferenciasLayout } from './layout/usePreferenciasLayout';
 import './Layout.css';
@@ -46,7 +47,9 @@ export function Layout() {
   const layout = usePreferenciasLayout();
   const principal = useRef<HTMLElement>(null);
   const [buscando, setBuscando] = useState(false);
+  const [personalizando, setPersonalizando] = useState(false);
   const abrirBusca = useCallback(() => setBuscando(true), []);
+  const abrirPersonalizacao = useCallback(() => setPersonalizando(true), []);
   useAtalhoBusca(abrirBusca);
   useTituloDoDocumento();
 
@@ -64,7 +67,16 @@ export function Layout() {
           Pular para o conteúdo
         </a>
         <div className="layout-raiz">
-          {estreito ? null : <Sidebar recolhida={layout.recolhida} gruposFechados={layout.gruposFechados} aoAlternarRecolhida={layout.alternarRecolhida} aoAlternarGrupo={layout.alternarGrupo} />}
+          {estreito ? null : (
+            <Sidebar
+              recolhida={layout.recolhida}
+              gruposFechados={layout.gruposFechados}
+              ocultos={layout.ocultos}
+              aoAlternarRecolhida={layout.alternarRecolhida}
+              aoAlternarGrupo={layout.alternarGrupo}
+              aoPersonalizar={abrirPersonalizacao}
+            />
+          )}
           <div className="layout-conteudo">
             <Cabecalho historico={historico} aoBuscar={abrirBusca} />
             <AvisoHistorico ui={historico} />
@@ -77,8 +89,19 @@ export function Layout() {
               </LimiteDeErro>
             </main>
           </div>
-          {estreito ? <BarraInferior aoBuscar={abrirBusca} /> : null}
+          {estreito ? (
+            <BarraInferior aoBuscar={abrirBusca} aoPersonalizar={abrirPersonalizacao} ocultos={layout.ocultos} />
+          ) : null}
           {buscando ? <BuscaGlobal onFechar={() => setBuscando(false)} /> : null}
+          {personalizando ? (
+            <MenuPersonalizado
+              ocultos={layout.ocultos}
+              onAlternarItem={layout.alternarItem}
+              onModoEssencial={layout.definirModoEssencial}
+              onRestaurar={layout.restaurarMenu}
+              onFechar={() => setPersonalizando(false)}
+            />
+          ) : null}
         </div>
       </ToastProvider>
     </PreferenciasProvider>

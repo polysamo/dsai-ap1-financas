@@ -57,6 +57,33 @@ export const itensRodape: ItemNavegacao[] = [
   { to: '/configuracoes', rotulo: 'Configurações' },
 ];
 
+/** Telas que aparecem no menu principal e podem ser mostradas ou ocultadas. */
+export const rotasMenuPrincipal: string[] = gruposNavegacao.flatMap((grupo) => grupo.itens);
+
+/** Telas do dia a dia usadas pelo Modo Essencial. */
+export const rotasEssenciais: readonly string[] = ['/', '/transacoes', '/contas', '/cartoes', '/orcamento', '/metas'];
+
+export const rotasNaoEssenciais: string[] = rotasMenuPrincipal.filter((to) => !rotasEssenciais.includes(to));
+
+export type ModoMenu = 'completo' | 'essencial' | 'personalizado';
+
+/** Estado derivado do conjunto de rotas ocultas: completo, essencial exato ou personalizado. */
+export function modoMenu(ocultos: string[]): ModoMenu {
+  const ocultas = new Set(ocultos.filter((to) => rotasMenuPrincipal.includes(to)));
+  if (ocultas.size === 0) return 'completo';
+  const todasNaoEssenciais = rotasNaoEssenciais.every((to) => ocultas.has(to));
+  const nenhumaEssencial = rotasEssenciais.every((to) => !ocultas.has(to));
+  return todasNaoEssenciais && nenhumaEssencial ? 'essencial' : 'personalizado';
+}
+
+/** Grupos da sidebar já sem os itens ocultos e sem grupos que ficaram vazios. */
+export function gruposVisiveis(ocultos: string[]): GrupoNavegacao[] {
+  const escondidas = new Set(ocultos);
+  return gruposNavegacao
+    .map((grupo) => ({ ...grupo, itens: grupo.itens.filter((to) => !escondidas.has(to)) }))
+    .filter((grupo) => grupo.itens.length > 0);
+}
+
 export const rotuloDe = (to: string) => itensNavegacao.find((i) => i.to === to)?.rotulo ?? to;
 
 /** Título do grupo da sidebar a que a rota pertence; undefined para rodapé e rotas soltas. */
