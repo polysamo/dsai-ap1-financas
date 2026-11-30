@@ -3,10 +3,11 @@ import { Alerta, Botao, Cartao } from './ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import './SecaoDados.css';
 import { gerarExemplo } from '../data/exemplo';
-import { hojeISO } from '../domain/date';
+import { formatarData, hojeISO } from '../domain/date';
 import type { AppState } from '../domain/types';
-import { baixarArquivo, lerArquivoTexto } from '../lib/download';
-import { exportarJson, importarJson } from '../storage/storage';
+import { gerarBackup, lerUltimoBackup } from '../lib/backup';
+import { lerArquivoTexto } from '../lib/download';
+import { importarJson } from '../storage/storage';
 import { usePreferencias } from '../state/preferencias';
 import { useEstado, useStore } from '../state/store';
 
@@ -22,10 +23,16 @@ export function SecaoDados() {
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const entradaArquivo = useRef<HTMLInputElement>(null);
   const temDados = estado.contas.length > 0 || estado.transacoes.length > 0;
+  const ultimoBackup = lerUltimoBackup();
 
   const exportar = () => {
-    baixarArquivo(`financas-${hojeISO()}.json`, exportarJson(estado));
-    setMensagem({ tipo: 'sucesso', texto: 'Arquivo de exportação gerado.' });
+    const data = hojeISO();
+    const registrou = gerarBackup(estado, data);
+    setMensagem(
+      registrou
+        ? { tipo: 'sucesso', texto: 'Arquivo de exportação gerado.' }
+        : { tipo: 'erro', texto: 'Arquivo de exportação gerado, mas não foi possível registrar a data do backup.' },
+    );
   };
 
   const escolherArquivo = async (arquivo: File | undefined) => {
@@ -69,6 +76,9 @@ export function SecaoDados() {
         <Cartao titulo="Backup">
           <p className="dados-texto">
             Seus dados ficam apenas neste navegador. Exporte um arquivo JSON para guardar uma cópia ou levar para outro computador.
+          </p>
+          <p className="dados-backup-data">
+            {ultimoBackup ? `Último backup: ${formatarData(ultimoBackup)}` : 'Nenhum backup gerado.'}
           </p>
           <div className="linha">
             <Botao onClick={exportar}>Exportar dados</Botao>
