@@ -7,23 +7,39 @@ import { ProtecaoArmazenamento } from './ProtecaoArmazenamento';
 import './SecaoDados.css';
 import { gerarExemplo } from '../data/exemplo';
 import { formatarData, hojeISO } from '../domain/date';
-import { gerarBackup, lerUltimoBackup } from '../lib/backup';
+import { gerarBackup } from '../lib/backup';
 import { criptografiaDisponivel } from '../lib/backupCriptografado';
+import { useBackupAutomatico, useUltimoBackup } from '../state/backupContext';
 import { usePreferencias } from '../state/preferencias';
 import { useEstado, useStore } from '../state/store';
 
 type Acao = { tipo: 'apagar' } | { tipo: 'exemplo' } | null;
 type Mensagem = { tipo: 'erro' | 'sucesso'; texto: string } | null;
 
+const ESTADOS_BACKUP = {
+  indisponivel: 'O backup automático em pasta está indisponível neste navegador ou endereço. Use Exportar dados para baixar uma cópia.',
+  carregando: 'Verificando o backup automático.',
+  desligado: 'Backup automático desligado.',
+  ativo: 'Backup automático ativo.',
+  'sem-dados': 'Backup automático ativo. A primeira cópia aguarda os dados serem salvos no navegador.',
+  'sem-permissao': 'Backup automático pausado. Autorize a escrita na pasta ou escolha outra.',
+  'dados-invalidos': 'Backup automático pausado. Os dados salvos não puderam ser carregados.',
+  falha: 'Não foi possível gravar o backup automático. Tente novamente, escolha outra pasta ou use Exportar dados.',
+};
+
+const dataDaCopia = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
 /** Exportar, importar, exemplo e apagar tudo; vive na página Configurações. */
 export function SecaoDados() {
   const store = useStore();
   const { redefinir } = usePreferencias();
   const estado = useEstado();
+  const { backup, estado: estadoBackup } = useBackupAutomatico();
+  const [operandoBackup, setOperandoBackup] = useState(false);
   const [acao, setAcao] = useState<Acao>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const temDados = estado.contas.length > 0 || estado.transacoes.length > 0;
-  const ultimoBackup = lerUltimoBackup();
+  const ultimoBackup = useUltimoBackup();
   const criptografia = criptografiaDisponivel();
 
   const exportar = () => {
@@ -36,17 +52,30 @@ export function SecaoDados() {
     );
   };
 
-  const confirmar = () => {
+  const operarBackup = async (operar: () => Promise<unknown>) => {
+    setOperandoBackup(true);
+    try {
+      await operar();
+    } finally {
+      setOperandoBackup(false);
+    }
+  };
+
+  const confirmar = async () => {
     if (!acao) return;
+    setAcao(null);
     if (acao.tipo === 'apagar') {
+      const desvinculado = backup?.desvincular();
       store.apagarTudo();
       redefinir();
-      setMensagem({ tipo: 'sucesso', texto: 'Todos os dados foram apagados.' });
+      const limpouBackup = await desvinculado;
+      setMensagem(limpouBackup === false
+        ? { tipo: 'erro', texto: 'Os dados foram apagados, mas houve uma falha ao limpar a configuração de backup.' }
+        : { tipo: 'sucesso', texto: 'Todos os dados foram apagados.' });
     } else {
       const r = store.substituir(gerarExemplo(hojeISO()));
       setMensagem(r.ok ? { tipo: 'sucesso', texto: 'Dados de exemplo carregados.' } : { tipo: 'erro', texto: r.erro });
     }
-    setAcao(null);
   };
 
   return (
@@ -58,7 +87,7 @@ export function SecaoDados() {
         {mensagem ? <Alerta tipo={mensagem.tipo}>{mensagem.texto}</Alerta> : null}
         <Cartao titulo="Backup">
           <p className="dados-texto">
-            Seus dados ficam apenas neste navegador. Exporte um arquivo JSON para guardar uma cópia ou proteja-o com uma senha antes de levar para outro computador.
+            Seus dados ficam apenas neste navegador. Exporte um arquivo JSON para guardar uma cópia, proteja-o com uma senha ou use o backup automático em pasta.
           </p>
           <p className="dados-backup-data">
             {ultimoBackup ? `Último backup: ${formatarData(ultimoBackup)}` : 'Nenhum backup gerado.'}
@@ -84,6 +113,43 @@ export function SecaoDados() {
               onSucesso={() => setMensagem({ tipo: 'sucesso', texto: 'Dados importados.' })}
             />
           </div>
+          <div className="dados-backup pilha pilha--p">
+            <div role={estadoBackup.situacao === 'falha' ? 'alert' : 'status'} aria-label="Backup automático">
+              <p className="dados-texto">{ESTADOS_BACKUP[estadoBackup.situacao]}</p>
+              {estadoBackup.pasta !== null ? <p className="dados-texto">Pasta de backup: <strong>{estadoBackup.pasta}</strong></p> : null}
+              {estadoBackup.ultimaCopia !== null ? (
+                <p className="dados-texto">Última cópia local: <time dateTime={new Date(estadoBackup.ultimaCopia).toISOString()}>
+                  {dataDaCopia.format(estadoBackup.ultimaCopia)}
+                </time></p>
+              ) : null}
+            </div>
+            {estadoBackup.aviso ? <Alerta tipo="erro">{estadoBackup.aviso}</Alerta> : null}
+            {backup && estadoBackup.situacao !== 'indisponivel' && estadoBackup.situacao !== 'carregando' ? (
+              <div className="linha">
+                <Botao variante="secundario" disabled={operandoBackup} onClick={() => void operarBackup(backup.escolherPasta)}>
+                  {estadoBackup.pasta ? 'Trocar pasta de backup' : 'Escolher pasta de backup'}
+                </Botao>
+                {estadoBackup.situacao === 'sem-permissao' ? (
+                  <Botao variante="secundario" disabled={operandoBackup} onClick={() => void operarBackup(backup.reautorizar)}>
+                    Autorizar escrita
+                  </Botao>
+                ) : null}
+                {estadoBackup.situacao === 'falha' ? (
+                  <Botao variante="secundario" disabled={operandoBackup} onClick={() => void operarBackup(backup.tentarNovamente)}>
+                    Tentar backup novamente
+                  </Botao>
+                ) : null}
+                {estadoBackup.situacao !== 'desligado' ? (
+                  <Botao variante="secundario" disabled={operandoBackup} onClick={() => void operarBackup(backup.desvincular)}>
+                    Desvincular pasta
+                  </Botao>
+                ) : null}
+              </div>
+            ) : null}
+            {estadoBackup.pasta ? (
+              <p className="dados-texto">As cópias já gravadas ficam na pasta ao desvincular ou apagar os dados do navegador.</p>
+            ) : null}
+          </div>
         </Cartao>
         <ProtecaoArmazenamento />
         <Cartao titulo="Dados de exemplo">
@@ -107,18 +173,18 @@ export function SecaoDados() {
           rotuloConfirmar="Substituir"
           perigo
           onCancelar={() => setAcao(null)}
-          onConfirmar={confirmar}
+          onConfirmar={() => void confirmar()}
         />
       ) : null}
       {acao?.tipo === 'apagar' ? (
         <ConfirmDialog
           titulo="Apagar todos os dados?"
-          mensagem="Contas, transações, orçamento, metas e recorrências serão removidos deste navegador."
+          mensagem="Os dados e a configuração de backup serão removidos deste navegador. As cópias já gravadas ficam na pasta."
           rotuloConfirmar="Apagar tudo"
           perigo
           textoDigitado="APAGAR"
           onCancelar={() => setAcao(null)}
-          onConfirmar={confirmar}
+          onConfirmar={() => void confirmar()}
         />
       ) : null}
     </section>

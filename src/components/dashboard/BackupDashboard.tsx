@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Alert, Button } from '../../ds';
 import { formatarData, hojeISO } from '../../domain/date';
-import { backupDesatualizado, gerarBackup, lerUltimoBackup } from '../../lib/backup';
+import { backupDesatualizado, gerarBackup } from '../../lib/backup';
+import { useUltimoBackup } from '../../state/backupContext';
 import { useEstado, useStore } from '../../state/store';
 import { useFeedback } from '../../state/useFeedback';
 import { ImportarBackup } from '../ImportarBackup';
@@ -11,7 +12,7 @@ import './BackupDashboard.css';
 export function AvisoBackup() {
   const estado = useEstado();
   const { sucesso, erro } = useFeedback();
-  const [ultimo, setUltimo] = useState(() => lerUltimoBackup());
+  const ultimo = useUltimoBackup();
   const temDados = estado.contas.length > 0 || estado.transacoes.length > 0;
 
   if (!temDados || !backupDesatualizado(ultimo)) return null;
@@ -19,7 +20,6 @@ export function AvisoBackup() {
   const fazerBackup = () => {
     const hoje = hojeISO();
     if (gerarBackup(estado, hoje)) {
-      setUltimo(hoje);
       sucesso('Backup gerado.');
     } else {
       erro('Arquivo de backup gerado, mas não foi possível registrar a data.');

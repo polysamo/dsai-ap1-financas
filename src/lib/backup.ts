@@ -1,11 +1,25 @@
 import { dataValida, diasEntre, hojeISO } from '../domain/date';
 import type { AppState } from '../domain/types';
-import { exportarJson, PREFIXO } from '../storage/storage';
+import { CHAVE_ULTIMO_BACKUP, migrarVinculoBackupLegado } from '../storage/backup';
+import { exportarJson } from '../storage/storage';
 import { criptografarBackup } from './backupCriptografado';
 import { baixarArquivo } from './download';
 
 /** Data do último backup completo gerado neste navegador, fora do estado financeiro. */
-export const CHAVE_BACKUP = `${PREFIXO}backup`;
+export const CHAVE_BACKUP = CHAVE_ULTIMO_BACKUP;
+const ouvintesBackup = new Set<() => void>();
+
+export function inscreverUltimoBackup(ouvinte: () => void): () => void {
+  const aoMudarStorage = (evento: StorageEvent) => {
+    if (evento.key === CHAVE_BACKUP || evento.key === null) ouvinte();
+  };
+  ouvintesBackup.add(ouvinte);
+  window.addEventListener('storage', aoMudarStorage);
+  return () => {
+    ouvintesBackup.delete(ouvinte);
+    window.removeEventListener('storage', aoMudarStorage);
+  };
+}
 
 /** Acima deste número de dias corridos, o Dashboard volta a lembrar o usuário. */
 export const DIAS_PARA_BACKUP_ANTIGO = 30;
@@ -35,12 +49,14 @@ export function lerUltimoBackup(armazenamento: Storage = localStorage): string |
 export function registrarBackup(data: string = hojeISO(), armazenamento: Storage = localStorage): boolean {
   if (!dataValida(data)) return false;
   try {
+    migrarVinculoBackupLegado(armazenamento);
     const registro: RegistroBackup = { ultimoBackup: data };
     armazenamento.setItem(CHAVE_BACKUP, JSON.stringify(registro));
-    return true;
   } catch {
     return false;
   }
+  ouvintesBackup.forEach((ouvinte) => ouvinte());
+  return true;
 }
 
 /** Verdadeiro quando nunca houve backup ou quando ele tem mais de 30 dias corridos. */
