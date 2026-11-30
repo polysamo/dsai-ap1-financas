@@ -90,6 +90,56 @@ export function resumoFatura(estado: AppState, conta: Conta, mes: Mes, hoje: Dat
   return { transacoes, total, pago, restante, vencimento: vencimentoFatura(conta.cartao, mes), situacao };
 }
 
+/** Mês da fatura em que uma transação cai, considerando o dia de fechamento. */
+export function mesFaturaDaTransacao(config: CartaoConfig, data: DataISO): Mes {
+  const dia = Number(data.slice(8, 10));
+  return dia <= config.diaFechamento ? mesDe(data) : somarMeses(mesDe(data), 1);
+}
+
+export interface FaturaEmAberto {
+  conta: Conta;
+  mes: Mes;
+  resumo: ResumoFatura;
+}
+
+/**
+ * Fatura em aberto de cada cartão: a de menor vencimento com restante maior que zero
+ * entre os ciclos iniciados até o ciclo aberto atual. Ordena pelo vencimento e, no
+ * empate, pelo nome do cartão.
+ */
+export function faturasEmAberto(estado: AppState, hoje: DataISO): FaturaEmAberto[] {
+  const contasPorId = new Map(estado.contas.map((conta) => [conta.id, conta]));
+  const mesesPorConta = new Map<string, Set<Mes>>();
+  for (const transacao of estado.transacoes) {
+    const conta = contasPorId.get(transacao.contaId);
+    if (!conta?.cartao) continue;
+    const meses = mesesPorConta.get(conta.id) ?? new Set<Mes>();
+    meses.add(mesFaturaDaTransacao(conta.cartao, transacao.data));
+    mesesPorConta.set(conta.id, meses);
+  }
+
+  const faturas: FaturaEmAberto[] = [];
+  for (const conta of cartoesAtivos(estado.contas)) {
+    if (!conta.cartao) continue;
+    const limite = mesFaturaAberta(conta.cartao, hoje);
+    const meses = new Set<Mes>(mesesPorConta.get(conta.id) ?? []);
+    meses.add(limite);
+
+    for (const mes of [...meses].filter((item) => item <= limite).sort()) {
+      const resumo = resumoFatura(estado, conta, mes, hoje);
+      if (resumo && resumo.restante > 0) {
+        faturas.push({ conta, mes, resumo });
+        break;
+      }
+    }
+  }
+
+  return faturas.sort((a, b) => {
+    if (a.resumo.vencimento !== b.resumo.vencimento) return a.resumo.vencimento < b.resumo.vencimento ? -1 : 1;
+    return a.conta.nome.localeCompare(b.conta.nome, 'pt-BR', { sensitivity: 'base' });
+  });
+}
+
 export interface LimiteCartao {
   usado: Centavos;
   disponivel: Centavos;

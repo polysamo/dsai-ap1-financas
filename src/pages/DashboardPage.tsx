@@ -6,6 +6,7 @@ import { ProjecaoCard } from '../components/ProjecaoCard';
 import { RecorrenciasPanel } from '../components/RecorrenciasPanel';
 import { AvisoBackup, RestaurarBackup } from '../components/dashboard/BackupDashboard';
 import { BarraEdicao, CartoesOcultos, ControlesCartao } from '../components/dashboard/EdicaoDashboard';
+import { ProximaFaturaCard } from '../components/dashboard/ProximaFaturaCard';
 import { StatusConciliacaoCard } from '../components/dashboard/StatusConciliacaoCard';
 import { usePreferenciasDashboard } from '../components/dashboard/usePreferenciasDashboard';
 import { Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
@@ -160,6 +161,8 @@ export function DashboardPage() {
         return <RecorrenciasPanel />;
       case 'status-conciliacao':
         return <StatusConciliacaoCard estado={estado} />;
+      case 'proxima-fatura':
+        return <ProximaFaturaCard estado={estado} />;
       default:
         return null;
     }
