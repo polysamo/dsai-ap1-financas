@@ -1,6 +1,7 @@
 import { dataValida } from './date';
 import { bloqueioEdicaoTransacao, bloqueioPeriodo } from './periodosConciliados';
 import { TAGS_MAX, validarTags } from './tags';
+import { bloqueioEdicaoVinculoAgenda, bloqueioVinculoAgenda } from './vinculosAgenda';
 import { totaisTransacoes, type TotaisTransacoes } from './transacoes';
 import { falha, ok, type AppState, type DataISO, type Resultado, type Transacao } from './types';
 
@@ -109,7 +110,7 @@ export function aplicarLote(estado: AppState, ids: ReadonlySet<string>, alteraca
       puladas.push({ id: t.id, motivo: r });
       return t;
     }
-    const bloqueio = bloqueioEdicaoTransacao(estado, t, r);
+    const bloqueio = bloqueioEdicaoVinculoAgenda(estado, t, r) ?? bloqueioEdicaoTransacao(estado, t, r);
     if (bloqueio) {
       puladas.push({ id: t.id, motivo: bloqueio });
       return t;
@@ -128,7 +129,7 @@ export function excluirLote(estado: AppState, ids: ReadonlySet<string>): Resulta
   const puladas: Pulada[] = [];
   const restantes = estado.transacoes.filter((t) => {
     if (!ids.has(t.id)) return true;
-    const motivo = bloqueioPeriodo(estado, t.contaId, t.data);
+    const motivo = bloqueioVinculoAgenda(estado, t.id) ?? bloqueioPeriodo(estado, t.contaId, t.data);
     if (!motivo) return false;
     puladas.push({ id: t.id, motivo });
     return true;

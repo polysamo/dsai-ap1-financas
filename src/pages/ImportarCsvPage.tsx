@@ -21,7 +21,7 @@ import {
 } from '../domain/csv';
 import { hojeISO } from '../domain/date';
 import { dataCorte } from '../domain/periodosConciliados';
-import { falha, type AppState, type MapeamentoCsv } from '../domain/types';
+import { falha, type AppState, type Importacao, type MapeamentoCsv } from '../domain/types';
 import { lerArquivoBuffer } from '../lib/download';
 import { useEstado, useStore } from '../state/store';
 import './ImportarCsvPage.css';
@@ -44,6 +44,7 @@ export function ImportarCsvPage() {
   const [contaId, setContaId] = useState('');
   const contaEfetiva = contasAtivas.some((c) => c.id === contaId) ? contaId : (contasAtivas[0]?.id ?? '');
   const [nomeArquivo, setNomeArquivo] = useState<string | null>(null);
+  const [revisaoArquivo, setRevisaoArquivo] = useState(0);
   const [linhasCsv, setLinhasCsv] = useState<string[][] | null>(null);
   const [mapeamento, setMapeamento] = useState<MapeamentoCsv | null>(null);
   const [selecao, setSelecao] = useState<Record<number, boolean>>({});
@@ -84,6 +85,7 @@ export function ImportarCsvPage() {
       setLinhasCsv(linhas);
       setMapeamento(aproveitavel ? lembrado : adivinharMapeamento(linhas));
       setNomeArquivo(arquivo.name);
+      setRevisaoArquivo((v) => v + 1);
       setSelecao({});
       setCategoriasEscolhidas({});
     } catch (e) {
@@ -120,20 +122,8 @@ export function ImportarCsvPage() {
     return importarTransacoes(s, contaEfetiva, itens, mapeamento, hojeISO());
   };
 
-  const confirmar = () => {
-    let criada = '';
-    const r = store.aplicar((s) => {
-      const imp = criarLote(s);
-      if (!imp.ok) return imp;
-      criada = imp.valor.importacao.id;
-      return { ok: true, valor: imp.valor.estado };
-    });
-    if (!r.ok) {
-      setErro(r.erro);
-      return;
-    }
-    setErro(null);
-    setResumo({ importacaoId: criada, importadas: aImportar.length, ignoradas, comErro });
+  const mostrarResumo = (importacao: Importacao) => {
+    setResumo({ importacaoId: importacao.id, importadas: importacao.transacaoIds.length, ignoradas, comErro });
     reiniciar();
   };
 
@@ -214,14 +204,16 @@ export function ImportarCsvPage() {
                   onCategoria={(i, c) => setCategoriasEscolhidas((s) => ({ ...s, [i]: c }))}
                 />
               )}
-              <AcoesImportacaoExtrato className="importar-acoes" contaId={contaEfetiva} linhas={linhas} criarLote={criarLote} informarErro={setErro}>
-                <Botao disabled={aImportar.length === 0} onClick={confirmar}>
-                  {aImportar.length === 1 ? 'Importar 1 transação' : `Importar ${aImportar.length} transações`}
-                </Botao>
-                <Botao variante="secundario" onClick={reiniciar}>
-                  Cancelar
-                </Botao>
-              </AcoesImportacaoExtrato>
+              <AcoesImportacaoExtrato
+                key={JSON.stringify([revisaoArquivo, contaEfetiva, mapeamento])}
+                className="importar-acoes"
+                contaId={contaEfetiva}
+                linhas={linhas}
+                criarLote={criarLote}
+                informarErro={setErro}
+                onImportado={mostrarResumo}
+                onCancelar={reiniciar}
+              />
             </Cartao>
           </>
         ) : null}

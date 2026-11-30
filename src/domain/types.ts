@@ -62,6 +62,7 @@ export interface Transacao {
   importacaoId?: string;
   /** Identificador único do lançamento no extrato OFX; usado para não importar duas vezes. */
   fitid?: string;
+  tipoOfx?: string;
   /** Etiquetas livres, normalizadas (minúsculas); ausente quando não há nenhuma. */
   tags?: string[];
   /** Presente em compras parceladas; as parcelas de uma compra compartilham o grupoId. */
@@ -135,7 +136,7 @@ export interface PagamentoFatura {
   contaOrigemId: string;
 }
 
-/** Lançamento agendado (conta a pagar ou a receber); só vira transação quando é pago. */
+/** Lançamento agendado (conta a pagar ou a receber), com vínculo à transação quando é pago. */
 export interface Agendamento {
   id: string;
   descricao: string;
@@ -148,6 +149,8 @@ export interface Agendamento {
   serie?: { grupoId: string; numero: number; total: number };
   pagoEm?: DataISO;
   transacaoId?: string;
+  /** Na ausência deste campo, a baixa criou sua própria transação. */
+  baixaPorExtrato?: true;
   criadoEm: number;
 }
 

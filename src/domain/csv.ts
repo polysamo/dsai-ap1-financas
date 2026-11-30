@@ -2,6 +2,7 @@ import { ID_OUTROS_DESPESA, ID_OUTROS_RECEITA } from '../data/categoriasPadrao';
 import { efeitoTransacao } from './contas';
 import { dataValida } from './date';
 import { bloqueioPeriodo } from './periodosConciliados';
+import { bloqueioVinculoAgenda } from './vinculosAgenda';
 import { novoId, proximoTempo } from './id';
 import { primeiraRegra } from './regras';
 import { parseValor } from './money';
@@ -297,6 +298,8 @@ export function desfazerImportacao(estado: AppState, importacaoId: string): Resu
   const importacao = estado.importacoes.find((i) => i.id === importacaoId);
   if (!importacao) return falha('Importação não encontrada.');
   const ids = new Set(importacao.transacaoIds);
+  const vinculo = bloqueioVinculoAgenda(estado, ids);
+  if (vinculo) return falha(vinculo);
   const conciliacoes = estado.conciliacoes;
   for (const t of estado.transacoes) {
     if (!ids.has(t.id)) continue;

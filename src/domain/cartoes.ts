@@ -2,6 +2,7 @@ import { saldoConta } from './contas';
 import { dataValida, diasNoMes, mesDe, somarMeses } from './date';
 import { novoId, proximoTempo } from './id';
 import { bloqueioPeriodo } from './periodosConciliados';
+import { bloqueioVinculoAgenda } from './vinculosAgenda';
 import { DESCRICAO_MAX } from './transacoes';
 import {
   falha,
@@ -176,7 +177,7 @@ export function excluirParcela(estado: AppState, transacaoId: string, escopo: Es
   const grupo = alvo.parcela?.grupoId;
   const remover = (t: Transacao) => (escopo === 'todas' && grupo ? t.parcela?.grupoId === grupo : t.id === transacaoId);
   for (const t of estado.transacoes.filter(remover)) {
-    const bloqueio = bloqueioPeriodo(estado, t.contaId, t.data);
+    const bloqueio = bloqueioVinculoAgenda(estado, t.id) ?? bloqueioPeriodo(estado, t.contaId, t.data);
     if (bloqueio) return falha(bloqueio);
   }
   return ok({ ...estado, transacoes: estado.transacoes.filter((t) => !remover(t)) });

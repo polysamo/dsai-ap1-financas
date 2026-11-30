@@ -4,6 +4,7 @@ import { bloqueioEdicaoTransacao, bloqueioPeriodo } from './periodosConciliados'
 import { dataValida } from './date';
 import { novoId, proximoTempo } from './id';
 import { normalizarTag, validarTags } from './tags';
+import { bloqueioEdicaoVinculoAgenda, bloqueioVinculoAgenda } from './vinculosAgenda';
 import {
   falha,
   ok,
@@ -52,7 +53,7 @@ export function validarTransacao(estado: AppState, dados: DadosTransacao, existe
   const tags = validarTags(dados.tags);
   if (!tags.ok) return tags;
   const bloqueio = existente
-    ? bloqueioEdicaoTransacao(estado, existente, dados)
+    ? bloqueioEdicaoVinculoAgenda(estado, existente, dados) ?? bloqueioEdicaoTransacao(estado, existente, dados)
     : bloqueioPeriodo(estado, dados.contaId, dados.data);
   if (bloqueio) return falha(bloqueio);
   return ok({ ...dados, descricao, tags: tags.valor });
@@ -76,7 +77,7 @@ export function editarTransacao(estado: AppState, id: string, dados: DadosTransa
 export function excluirTransacao(estado: AppState, id: string): Resultado<AppState> {
   const atual = estado.transacoes.find((t) => t.id === id);
   if (!atual) return falha('Transação não encontrada.');
-  const bloqueio = bloqueioPeriodo(estado, atual.contaId, atual.data);
+  const bloqueio = bloqueioVinculoAgenda(estado, id) ?? bloqueioPeriodo(estado, atual.contaId, atual.data);
   if (bloqueio) return falha(bloqueio);
   return ok({ ...estado, transacoes: estado.transacoes.filter((t) => t.id !== id) });
 }

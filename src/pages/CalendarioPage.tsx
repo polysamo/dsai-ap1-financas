@@ -38,6 +38,7 @@ export function CalendarioPage() {
   const mes = mesValido(mesParam) ? mesParam : hoje.slice(0, 7);
   const itens = agendamentosDoMes(estado, mes);
   const nomesCategorias = new Map(estado.categorias.map((c) => [c.id, c.nome]));
+  const descricoesTransacoes = new Map(estado.transacoes.map((t) => [t.id, t.descricao]));
   const irPara = (novo: string) => mesValido(novo) && setParams({ mes: novo }, { replace: true });
 
   const executar = (operacao: Parameters<typeof store.aplicar>[0], falhaMsg: string) => {
@@ -106,6 +107,7 @@ export function CalendarioPage() {
               itens={itens}
               hoje={hoje}
               nomesCategorias={nomesCategorias}
+              descricoesTransacoes={descricoesTransacoes}
               onPagar={(a) => setPagando(a)}
               onReabrir={(a) => executar((s) => reabrirAgendamento(s, a.id), 'Não foi possível reabrir o lançamento.')}
               onExcluir={(a) => setExcluindo(a)}
@@ -132,6 +134,7 @@ export function CalendarioPage() {
             itens={itens.filter((a) => a.vencimento === diaSel)}
             hoje={hoje}
             nomesCategorias={nomesCategorias}
+            descricoesTransacoes={descricoesTransacoes}
             onPagar={(a) => {
               setDiaSel(null);
               setPagando(a);
