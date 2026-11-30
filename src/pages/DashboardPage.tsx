@@ -9,7 +9,7 @@ import { StatusConciliacaoCard } from '../components/dashboard/StatusConciliacao
 import { usePreferenciasDashboard } from '../components/dashboard/usePreferenciasDashboard';
 import { Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
 import { KpiCard, MonthPicker } from '../components/novos';
-import { Badge, Button } from '../ds';
+import { Badge, Button, Dropdown } from '../ds';
 import { saldoTotal } from '../domain/contas';
 import { formatarData, hojeISO, mesDe, mesValido, nomeMes } from '../domain/date';
 import { formatarMoeda, percentual } from '../domain/money';
@@ -175,6 +175,14 @@ export function DashboardPage() {
               Personalizar
             </Button>
             <Link to="/transacoes" className="dashboard__link dashboard__link--primario">Nova transação</Link>
+            <Dropdown
+              gatilho={<>Importar extrato <span aria-hidden="true">▾</span></>}
+              rotulo="Formato do extrato"
+              itens={[
+                { rotulo: 'CSV', aoSelecionar: () => navigate('/importar') },
+                { rotulo: 'OFX/QFX', aoSelecionar: () => navigate('/importar-ofx') },
+              ]}
+            />
           </div>
         }
       >
