@@ -175,18 +175,21 @@ describe('backup protegido: restauração', () => {
     expect(await within(senhaDialogo).findByRole('alert')).toHaveTextContent('Senha incorreta');
     expect(store.getSnapshot().estado.contas).toHaveLength(0);
     expect(localStorage.getItem(CHAVE_ESTADO)).toBe(estadoAntes);
-    expect(screen.queryByRole('dialog', { name: 'Importar dados?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Restaurar backup?' })).not.toBeInTheDocument();
 
     await usuario.clear(within(senhaDialogo).getByLabelText('Senha do backup'));
     await usuario.type(within(senhaDialogo).getByLabelText('Senha do backup'), SENHA_FICTICIA);
     await usuario.click(within(senhaDialogo).getByRole('button', { name: 'Abrir backup' }));
 
-    const confirmacao = await screen.findByRole('dialog', { name: 'Importar dados?' });
+    const confirmacao = await screen.findByRole('dialog', { name: 'Restaurar backup?' });
+    expect(confirmacao).toHaveTextContent('Arquivo selecionado: backup-protegido.json');
+    expect(within(confirmacao).getByRole('table', { name: 'Comparação do backup' })).toHaveTextContent('Contas');
+    expect(within(confirmacao).getByRole('table', { name: 'Comparação do backup' })).toHaveTextContent('Transações');
     expect(store.getSnapshot().estado.contas).toHaveLength(0);
-    await usuario.click(within(confirmacao).getByRole('button', { name: 'Substituir e importar' }));
+    await usuario.click(within(confirmacao).getByRole('button', { name: 'Restaurar dados' }));
 
     expect(store.getSnapshot().estado.contas.length).toBeGreaterThan(0);
-    expect(screen.getByText('Dados importados.')).toBeVisible();
+    expect(screen.getByText('Dados restaurados.')).toBeVisible();
     expect(localStorage.getItem(CHAVE_BACKUP)).toBe(JSON.stringify({ ultimoBackup: '2026-01-01' }));
   });
 
@@ -197,8 +200,8 @@ describe('backup protegido: restauração', () => {
     await usuario.upload(screen.getByLabelText('Arquivo de dados para importar'), arquivo(exportarJson(ESTADO), 'backup.json'));
 
     expect(screen.queryByRole('dialog', { name: 'Backup protegido por senha' })).not.toBeInTheDocument();
-    const confirmacao = await screen.findByRole('dialog', { name: 'Importar dados?' });
-    await usuario.click(within(confirmacao).getByRole('button', { name: 'Substituir e importar' }));
+    const confirmacao = await screen.findByRole('dialog', { name: 'Restaurar backup?' });
+    await usuario.click(within(confirmacao).getByRole('button', { name: 'Restaurar dados' }));
     expect(store.getSnapshot().estado.contas.length).toBeGreaterThan(0);
   });
 
@@ -214,6 +217,31 @@ describe('backup protegido: restauração', () => {
     expect(screen.queryByRole('dialog', { name: 'Backup protegido por senha' })).not.toBeInTheDocument();
     expect(await screen.findByText(/versão mais nova do app/)).toBeVisible();
     expect(store.getSnapshot().estado.contas).toHaveLength(0);
+  });
+
+  it('testa um backup protegido com a senha correta sem substituir os dados', async () => {
+    const usuario = userEvent.setup();
+    const { store } = renderizarApp('/configuracoes', construirEstado());
+    const antes = localStorage.getItem(CHAVE_ESTADO);
+
+    await usuario.upload(screen.getByLabelText('Arquivo de backup para testar'), arquivo(await backupProtegido(), 'backup-protegido.json'));
+    const senhaDialogo = await screen.findByRole('dialog', { name: 'Backup protegido por senha' });
+    await usuario.type(within(senhaDialogo).getByLabelText('Senha do backup'), 'senha-errada-123');
+    await usuario.click(within(senhaDialogo).getByRole('button', { name: 'Abrir backup' }));
+    expect(await within(senhaDialogo).findByRole('alert')).toHaveTextContent('Senha incorreta');
+
+    await usuario.clear(within(senhaDialogo).getByLabelText('Senha do backup'));
+    await usuario.type(within(senhaDialogo).getByLabelText('Senha do backup'), SENHA_FICTICIA);
+    await usuario.click(within(senhaDialogo).getByRole('button', { name: 'Abrir backup' }));
+
+    const previa = await screen.findByRole('dialog', { name: 'Teste do backup' });
+    expect(previa).toHaveTextContent('Arquivo selecionado: backup-protegido.json');
+    expect(within(previa).getByRole('table', { name: 'Comparação do backup' })).toHaveTextContent('Contas');
+    expect(store.getSnapshot().estado.contas).toHaveLength(0);
+
+    await usuario.click(within(previa).getByRole('button', { name: 'Fechar' }));
+    expect(store.getSnapshot().estado.contas).toHaveLength(0);
+    expect(localStorage.getItem(CHAVE_ESTADO)).toBe(antes);
   });
 
   it('pede a senha também no Restaurar backup dos primeiros passos', async () => {

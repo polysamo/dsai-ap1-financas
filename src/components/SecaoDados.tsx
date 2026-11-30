@@ -102,15 +102,23 @@ export function SecaoDados() {
               onErro={(texto) => setMensagem({ tipo: 'erro', texto })}
             />
             <ImportarBackup
-              rotulo="Importar dados"
+              modo="testar"
+              rotulo="Testar backup"
+              rotuloArquivo="Arquivo de backup para testar"
+              tituloPrevia="Teste do backup"
+              onInicio={() => setMensagem(null)}
+              onErro={(texto) => setMensagem({ tipo: 'erro', texto })}
+            />
+            <ImportarBackup
+              rotulo="Restaurar backup"
               rotuloArquivo="Arquivo de dados para importar"
-              tituloConfirmacao="Importar dados?"
-              mensagemConfirmacao="O conteúdo atual será substituído pelo do arquivo. Isso não pode ser desfeito."
-              rotuloConfirmar="Substituir e importar"
+              tituloConfirmacao="Restaurar backup?"
+              mensagemConfirmacao="O conteúdo atual será substituído pelo do arquivo. Confira a comparação antes de restaurar. Isso não pode ser desfeito."
+              rotuloConfirmar="Restaurar dados"
               onSubstituir={(novo) => store.substituir(novo)}
               onInicio={() => setMensagem(null)}
               onErro={(texto) => setMensagem({ tipo: 'erro', texto })}
-              onSucesso={() => setMensagem({ tipo: 'sucesso', texto: 'Dados importados.' })}
+              onSucesso={() => setMensagem({ tipo: 'sucesso', texto: 'Dados restaurados.' })}
             />
           </div>
           <div className="dados-backup pilha pilha--p">

@@ -1,30 +1,62 @@
 import { useRef, useState } from 'react';
 import { Input, Modal } from '../ds';
 import type { VarianteBotao } from '../ds/Button';
-import type { AppState, Resultado } from '../domain/types';
+import { hojeISO } from '../domain/date';
+import { lerDataGeracaoBackup, resumirDados, type ResumoDados } from '../domain/previaBackup';
+import type { AppState, DataISO, Resultado } from '../domain/types';
+import { gerarBackup } from '../lib/backup';
 import { analisarBackup, descriptografarBackup, type EnvelopeBackupProtegido } from '../lib/backupCriptografado';
 import { lerArquivoTexto } from '../lib/download';
 import { importarJson } from '../storage/storage';
-import { Botao } from './ui';
-import { ConfirmDialog } from './ConfirmDialog';
+import { useSnapshot } from '../state/store';
+import { Alerta, Botao } from './ui';
+import { PreviaBackup } from './PreviaBackup';
 
 interface Props {
   rotulo: string;
   rotuloArquivo: string;
-  tituloConfirmacao: string;
-  mensagemConfirmacao: string;
-  rotuloConfirmar: string;
+  /** `testar` valida e mostra a prévia sem oferecer a substituição. */
+  modo?: 'restaurar' | 'testar';
+  tituloPrevia?: string;
+  tituloConfirmacao?: string;
+  mensagemConfirmacao?: string;
+  rotuloConfirmar?: string;
   variante?: VarianteBotao;
-  onSubstituir: (estado: AppState) => Resultado<void>;
+  onSubstituir?: (estado: AppState) => Resultado<void>;
   onInicio?: () => void;
   onErro?: (mensagem: string) => void;
   onSucesso?: () => void;
 }
 
-/** Importa backup comum ou protegido, pedindo a senha somente no segundo caso. */
+interface Protegido {
+  nome: string;
+  envelope: EnvelopeBackupProtegido;
+}
+
+interface PreviaSelecionada {
+  nome: string;
+  estado: AppState;
+  resumo: ResumoDados;
+  dataGeracao: DataISO | null;
+}
+
+type Aviso = { tipo: 'sucesso' | 'erro'; texto: string } | null;
+
+function criarPrevia(nome: string, texto: string, estado: AppState): PreviaSelecionada {
+  return {
+    nome,
+    estado,
+    resumo: resumirDados(estado),
+    dataGeracao: lerDataGeracaoBackup(texto),
+  };
+}
+
+/** Valida e mostra a prévia de um backup comum ou protegido antes de qualquer substituição. */
 export function ImportarBackup({
   rotulo,
   rotuloArquivo,
+  modo = 'restaurar',
+  tituloPrevia,
   tituloConfirmacao,
   mensagemConfirmacao,
   rotuloConfirmar,
@@ -35,16 +67,32 @@ export function ImportarBackup({
   onSucesso,
 }: Props) {
   const entrada = useRef<HTMLInputElement>(null);
-  const [protegido, setProtegido] = useState<{ nome: string; envelope: EnvelopeBackupProtegido } | null>(null);
+  const snapshot = useSnapshot();
+  const [protegido, setProtegido] = useState<Protegido | null>(null);
   const [senha, setSenha] = useState('');
   const [erroSenha, setErroSenha] = useState<string | null>(null);
   const [processando, setProcessando] = useState(false);
-  const [estado, setEstado] = useState<AppState | null>(null);
+  const [previa, setPrevia] = useState<PreviaSelecionada | null>(null);
+  const [erroPrevia, setErroPrevia] = useState<string | null>(null);
+  const [avisoPrevia, setAvisoPrevia] = useState<Aviso>(null);
+  const problemaAtual = snapshot.problema
+    ? snapshot.problema.tipo === 'corrompido'
+      ? 'A comparação está indisponível porque os dados salvos neste navegador estão corrompidos. Exporte o conteúdo bruto antes de continuar.'
+      : `A comparação está indisponível porque os dados salvos foram criados por uma versão mais nova do app (esquema ${snapshot.problema.versao}).`
+    : null;
+  const resumoAtual = problemaAtual ? null : resumirDados(snapshot.estado);
+  const vazio = resumoAtual !== null && resumoAtual.contas === 0 && resumoAtual.transacoes === 0;
+
+  const fecharPrevia = () => {
+    setPrevia(null);
+    setErroPrevia(null);
+    setAvisoPrevia(null);
+  };
 
   const escolher = async (arquivo: File | undefined) => {
     if (!arquivo) return;
     onInicio?.();
-    setEstado(null);
+    fecharPrevia();
     setProtegido(null);
     setErroSenha(null);
     try {
@@ -60,7 +108,7 @@ export function ImportarBackup({
         return;
       }
       const resultado = importarJson(texto);
-      if (resultado.ok) setEstado(resultado.valor);
+      if (resultado.ok) setPrevia(criarPrevia(arquivo.name, texto, resultado.valor));
       else onErro?.(resultado.erro);
     } catch (e) {
       onErro?.(e instanceof Error ? e.message : 'Falha ao ler o arquivo.');
@@ -93,7 +141,7 @@ export function ImportarBackup({
       }
       setProtegido(null);
       setSenha('');
-      setEstado(resultado.valor);
+      setPrevia(criarPrevia(protegido.nome, texto, resultado.valor));
     } catch (e) {
       setErroSenha(e instanceof Error ? e.message : 'Não foi possível abrir o backup.');
     } finally {
@@ -101,12 +149,28 @@ export function ImportarBackup({
     }
   };
 
+  const baixarAtuais = () => {
+    if (!resumoAtual) return;
+    const registrou = gerarBackup(snapshot.estado, hojeISO());
+    setAvisoPrevia(
+      registrou
+        ? { tipo: 'sucesso', texto: 'Cópia dos dados atuais gerada.' }
+        : { tipo: 'erro', texto: 'Cópia gerada, mas não foi possível registrar a data do backup.' },
+    );
+  };
+
   const confirmar = () => {
-    if (!estado) return;
-    const resultado = onSubstituir(estado);
-    setEstado(null);
-    if (resultado.ok) onSucesso?.();
-    else onErro?.(resultado.erro);
+    if (!previa || !onSubstituir) return;
+    setErroPrevia(null);
+    setAvisoPrevia(null);
+    const resultado = onSubstituir(previa.estado);
+    if (!resultado.ok) {
+      // A prévia continua aberta para tentar de novo sem escolher o arquivo novamente.
+      setErroPrevia(resultado.erro);
+      return;
+    }
+    fecharPrevia();
+    onSucesso?.();
   };
 
   return (
@@ -161,15 +225,47 @@ export function ImportarBackup({
           </div>
         </Modal>
       ) : null}
-      {estado ? (
-        <ConfirmDialog
-          titulo={tituloConfirmacao}
-          mensagem={mensagemConfirmacao}
-          rotuloConfirmar={rotuloConfirmar}
-          perigo
-          onCancelar={() => setEstado(null)}
-          onConfirmar={confirmar}
-        />
+      {previa ? (
+        <Modal
+          aberto
+          tamanho="medio"
+          semBotaoFechar={modo === 'testar'}
+          titulo={modo === 'testar' ? (tituloPrevia ?? 'Teste do backup') : (tituloConfirmacao ?? 'Restaurar backup?')}
+          onFechar={fecharPrevia}
+          rodape={
+            <>
+              <Botao variante="secundario" onClick={fecharPrevia}>
+                {modo === 'testar' ? 'Fechar' : 'Cancelar'}
+              </Botao>
+              {modo === 'restaurar' ? (
+                <Botao variante="perigo" onClick={confirmar}>
+                  {rotuloConfirmar ?? 'Restaurar dados'}
+                </Botao>
+              ) : null}
+            </>
+          }
+        >
+          <div className="pilha pilha--p">
+            {modo === 'restaurar' && mensagemConfirmacao ? <p className="dados-texto">{mensagemConfirmacao}</p> : null}
+            <PreviaBackup
+              arquivo={previa.nome}
+              resumo={previa.resumo}
+              dataGeracao={previa.dataGeracao}
+              atual={resumoAtual}
+              vazio={vazio}
+              problema={problemaAtual}
+            />
+            {modo === 'restaurar' && !problemaAtual ? (
+              <div className="linha">
+                <Botao variante="secundario" onClick={baixarAtuais}>
+                  Baixar cópia dos dados atuais
+                </Botao>
+              </div>
+            ) : null}
+            {avisoPrevia ? <Alerta tipo={avisoPrevia.tipo}>{avisoPrevia.texto}</Alerta> : null}
+            {erroPrevia ? <Alerta>{erroPrevia}</Alerta> : null}
+          </div>
+        </Modal>
       ) : null}
     </>
   );
