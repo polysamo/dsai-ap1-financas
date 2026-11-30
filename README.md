@@ -2,8 +2,8 @@
 
 Aplicativo de finanças pessoais que roda só no navegador, sem backend e sem login. Os dados ficam no `localStorage`. Atividade da UFPA.
 
-- **URL pública:** https://dsai-ap1-financas.vercel.app
-- **Repositório:** https://github.com/polysamo/dsai-ap1-financas
+- **URL pública:** https://dsai-ap2-financas.vercel.app
+- **Repositório:** https://github.com/samuel06santos/dsai-ap2-financas
 - **Dupla:** Antonio Roger Sousa de Morais e Polyana dos Santos Moraes
 
 ## O que o app faz
@@ -28,6 +28,10 @@ npm run build   # verificação de tipos e build de produção
 ```
 
 Se o `npm test` estourar o tempo de inicialização dos workers (acontece em pastas com espaço no nome), use `npx vitest run --pool=forks --maxWorkers=2`.
+
+## Integração contínua
+
+O CI roda no GitHub Actions em pull requests para `main` e em cada push nessa branch. Ele usa Node.js 24, instala as dependências do lockfile com `npm ci`, executa a suíte de testes e verifica os tipos e o build de produção com `npm run build`. [Workflow](.github/workflows/ci.yml) · [Histórico de execuções](https://github.com/samuel06santos/dsai-ap2-financas/actions/workflows/ci.yml)
 
 ## Ferramentas e modelos
 
