@@ -5,6 +5,7 @@ import { FalhaCarregamento } from './components/FalhaCarregamento';
 import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
 import { FechamentoPage } from './pages/FechamentoPage';
+import { RevisarCategoriasPage } from './pages/RevisarCategoriasPage';
 import { AssinaturasPage } from './pages/AssinaturasPage';
 import { CalculadorasPage } from './pages/CalculadorasPage';
 import { SaudePage } from './pages/SaudePage';
@@ -62,6 +63,7 @@ export function AppRoutes() {
         <Route element={<Layout />}>
           <Route index element={<DashboardPage />} />
           <Route path="/fechamento" element={<FechamentoPage />} />
+          <Route path="/revisar-categorias" element={<RevisarCategoriasPage />} />
           <Route path="/transacoes" element={<TransacoesPage />} />
           <Route path="/contas" element={<ContasPage />} />
           <Route path="/conciliacao" element={<ConciliacaoPage />} />
