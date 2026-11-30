@@ -12,11 +12,12 @@ interface Props {
   nomesCategorias: Map<string, string>;
   descricoesTransacoes: Map<string, string>;
   onPagar: (item: Agendamento) => void;
+  onEditar: (item: Agendamento) => void;
   onReabrir: (item: Agendamento) => void;
   onExcluir: (item: Agendamento) => void;
 }
 
-export function AgendaLista({ itens, hoje, nomesCategorias, descricoesTransacoes, onPagar, onReabrir, onExcluir }: Props) {
+export function AgendaLista({ itens, hoje, nomesCategorias, descricoesTransacoes, onPagar, onEditar, onReabrir, onExcluir }: Props) {
   return (
     <ul className="agenda-lista" aria-label="Lançamentos do mês">
       {itens.map((a) => {
@@ -44,6 +45,11 @@ export function AgendaLista({ itens, hoje, nomesCategorias, descricoesTransacoes
                   Marcar como pago
                 </Botao>
               )}
+              {a.serie && situacao !== 'pago' ? (
+                <Botao variante="secundario" aria-label={`Editar ocorrência: ${a.descricao}`} onClick={() => onEditar(a)}>
+                  Editar ocorrência
+                </Botao>
+              ) : null}
               <Botao variante="secundario" aria-label={`Excluir ${a.descricao}`} onClick={() => onExcluir(a)}>
                 Excluir
               </Botao>

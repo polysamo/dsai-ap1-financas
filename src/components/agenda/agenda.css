@@ -22,6 +22,7 @@
 
 .agenda-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--esp-3); }
 .agenda-form-linha { grid-column: 1 / -1; }
+.agenda-previa-titulo { margin: 0; font-size: var(--texto-base); }
 .agenda-form-botoes { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
 @media (min-width: 640px) {
   .agenda-form-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }

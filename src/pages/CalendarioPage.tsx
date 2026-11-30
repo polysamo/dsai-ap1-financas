@@ -5,6 +5,7 @@ import { AgendamentoForm } from '../components/agenda/AgendamentoForm';
 import { AlertaVencimentos } from '../components/agenda/AlertaVencimentos';
 import { BaixaForm } from '../components/agenda/BaixaForm';
 import { CalendarioGrade } from '../components/agenda/CalendarioGrade';
+import { ReajusteAgendaForm } from '../components/agenda/ReajusteAgendaForm';
 import { ResumoAgenda } from '../components/agenda/ResumoAgenda';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Drawer } from '../ds/Drawer';
@@ -29,6 +30,7 @@ export function CalendarioPage() {
   const [params, setParams] = useSearchParams();
   const [erro, setErro] = useState<string | null>(null);
   const [pagando, setPagando] = useState<Agendamento | null>(null);
+  const [editando, setEditando] = useState<Agendamento | null>(null);
   const [excluindo, setExcluindo] = useState<Agendamento | null>(null);
   const [novo, setNovo] = useState(false);
   const [diaSel, setDiaSel] = useState<string | null>(null);
@@ -108,7 +110,8 @@ export function CalendarioPage() {
               hoje={hoje}
               nomesCategorias={nomesCategorias}
               descricoesTransacoes={descricoesTransacoes}
-              onPagar={(a) => setPagando(a)}
+              onPagar={setPagando}
+              onEditar={setEditando}
               onReabrir={(a) => executar((s) => reabrirAgendamento(s, a.id), 'Não foi possível reabrir o lançamento.')}
               onExcluir={(a) => setExcluindo(a)}
             />
@@ -139,6 +142,10 @@ export function CalendarioPage() {
               setDiaSel(null);
               setPagando(a);
             }}
+            onEditar={(a) => {
+              setDiaSel(null);
+              setEditando(a);
+            }}
             onReabrir={(a) => executar((s) => reabrirAgendamento(s, a.id), 'Não foi possível reabrir o lançamento.')}
             onExcluir={(a) => {
               setDiaSel(null);
@@ -148,6 +155,24 @@ export function CalendarioPage() {
         ) : (
           <p className="agenda-texto-suave">Nenhum lançamento neste dia.</p>
         )}
+      </Drawer>
+
+      <Drawer
+        aberto={editando !== null}
+        titulo={editando ? `Editar ocorrência: ${editando.descricao}` : ''}
+        onFechar={() => setEditando(null)}
+      >
+        {editando ? (
+          <ReajusteAgendaForm
+            key={editando.id}
+            item={editando}
+            onConfirmar={() => {
+              setEditando(null);
+              setErro(null);
+            }}
+            onCancelar={() => setEditando(null)}
+          />
+        ) : null}
       </Drawer>
 
       {excluindo ? (
