@@ -1,6 +1,6 @@
-import { screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   cicloFatura,
   criarCompraParcelada,
@@ -17,7 +17,7 @@ import { criarConta, editarConta, excluirConta, saldoConta, saldoTotal } from '.
 import { hojeISO } from '../domain/date';
 import { resumoMes } from '../domain/projecao';
 import { totaisTransacoes } from '../domain/transacoes';
-import type { AppState, CartaoConfig, Conta, Transacao } from '../domain/types';
+import { ok, type AppState, type CartaoConfig, type Conta, type Transacao } from '../domain/types';
 import { CHAVE_ESTADO, SCHEMA_ATUAL, carregar } from '../storage/storage';
 import { construirEstado, lerEstadoSalvo, renderizarApp } from './helpers';
 
@@ -254,6 +254,8 @@ describe('cartões: tela', () => {
   it('critério 2: cartão sem ciclo pede configuração', () => {
     renderizarApp('/cartoes', construirEstado({ contas: [{ ...cartao, cartao: undefined }] }));
     expect(screen.getByText('Cartão sem ciclo configurado')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Configurar em Contas' })).toHaveAttribute('href', '/contas');
+    expect(screen.queryByRole('button', { name: 'Compra parcelada' })).not.toBeInTheDocument();
   });
 
   it('critério 1: o formulário de conta pede o ciclo do cartão e mostra o erro junto ao campo', async () => {
@@ -330,5 +332,199 @@ describe('cartões: tela', () => {
     expect(within(dialogo).getByRole('button', { name: 'Só esta parcela' })).toBeInTheDocument();
     await usuario.click(within(dialogo).getByRole('button', { name: 'Todas as 3 parcelas' }));
     expect(store.getSnapshot().estado.transacoes).toHaveLength(0);
+  });
+});
+
+describe('cartões: simulação do impacto nas faturas', () => {
+  async function abrirCompra(usuario: ReturnType<typeof userEvent.setup>, data: string, valor = '100,01', parcelas = '2') {
+    await usuario.click(screen.getByRole('button', { name: 'Compra parcelada' }));
+    const gaveta = within(screen.getByRole('dialog', { name: 'Compra parcelada' }));
+    fireEvent.change(gaveta.getByLabelText('Data da primeira parcela'), { target: { value: data } });
+    await usuario.type(gaveta.getByLabelText('Valor total'), valor);
+    await usuario.type(gaveta.getByLabelText('Número de parcelas'), parcelas);
+    return gaveta;
+  }
+
+  async function preencherLancamento(usuario: ReturnType<typeof userEvent.setup>, gaveta: ReturnType<typeof within>) {
+    await usuario.type(gaveta.getByLabelText('Descrição da compra'), 'Geladeira');
+    await usuario.selectOptions(gaveta.getByLabelText('Categoria da compra'), 'cat-educacao');
+  }
+
+  function fatura(mes: string) {
+    return within(screen.getByRole('region', { name: mes }));
+  }
+
+  function totaisProjetados(mes: string) {
+    return fatura(mes).getAllByRole('definition').map((valor) => valor.textContent);
+  }
+
+  it('compara data e quantidade usando os totais de cada ciclo e grava apenas a opção escolhida', async () => {
+    const usuario = userEvent.setup();
+    const visa = { ...cartao, cartao: { ...CFG, diaVencimento: 5 } };
+    const outroCartao = { ...cartao, id: 'outro', nome: 'Mastercard' };
+    const transacoes = [
+      compra('Mercado', '2026-12-02', 19000),
+      compra('Compra anterior (2/3)', '2026-12-20', 3000, { parcela: { grupoId: 'anterior', numero: 2, total: 3 } }),
+      compra('Estorno', '2026-12-07', 2000, { tipo: 'receita' }),
+      compra('Farmácia', '2026-12-21', 5000),
+      compra('Fatura anterior', '2026-11-20', 11100),
+      compra('Outro cartão', '2026-12-20', 22200, { contaId: outroCartao.id }),
+    ];
+    const estado = construirEstado({
+      contas: [corrente, visa, outroCartao],
+      transacoes,
+      pagamentosFatura: [{ id: 'pagamento', contaCartaoId: visa.id, mesFatura: '2026-12', valor: 10000, data: '2026-12-25', contaOrigemId: corrente.id }],
+    });
+    const { store, unmount } = renderizarApp('/cartoes?cartao=cartao&mes=2026-12', estado);
+    const antes = store.getSnapshot();
+    const gravadoAntes = localStorage.getItem(CHAVE_ESTADO);
+    const gaveta = await abrirCompra(usuario, '2026-12-20');
+    expect(gaveta.getByText('Visa')).toBeInTheDocument();
+    expect(fatura('dezembro de 2026').getByText('Vence em 05/01/2027')).toBeInTheDocument();
+    expect(totaisProjetados('dezembro de 2026')).toEqual(['R$ 200,00', 'R$ 50,01', 'R$ 250,01']);
+    expect(totaisProjetados('janeiro de 2027')).toEqual(['R$ 50,00', 'R$ 50,00', 'R$ 100,00']);
+    const confirmar = gaveta.getByRole('button', { name: 'Lançar compra parcelada' });
+    await usuario.click(confirmar);
+    expect(gaveta.getByLabelText('Descrição da compra')).toHaveAccessibleDescription('Informe a descrição da compra.');
+    await usuario.type(gaveta.getByLabelText('Descrição da compra'), 'Geladeira');
+    await usuario.click(confirmar);
+    expect(gaveta.getByLabelText('Categoria da compra')).toHaveAccessibleDescription('Escolha uma categoria de despesa ativa.');
+    await usuario.selectOptions(gaveta.getByLabelText('Categoria da compra'), 'cat-educacao');
+
+    fireEvent.change(gaveta.getByLabelText('Data da primeira parcela'), { target: { value: '2026-12-21' } });
+    expect(gaveta.queryByRole('region', { name: 'dezembro de 2026' })).not.toBeInTheDocument();
+    expect(totaisProjetados('janeiro de 2027')).toEqual(['R$ 50,00', 'R$ 50,01', 'R$ 100,01']);
+    expect(totaisProjetados('fevereiro de 2027')).toEqual(['R$ 0,00', 'R$ 50,00', 'R$ 50,00']);
+
+    const quantidade = gaveta.getByLabelText('Número de parcelas');
+    await usuario.clear(quantidade);
+    await usuario.type(quantidade, '3');
+    expect(totaisProjetados('janeiro de 2027')).toEqual(['R$ 50,00', 'R$ 33,35', 'R$ 83,35']);
+    expect(totaisProjetados('fevereiro de 2027')).toEqual(['R$ 0,00', 'R$ 33,33', 'R$ 33,33']);
+    expect(totaisProjetados('março de 2027')).toEqual(['R$ 0,00', 'R$ 33,33', 'R$ 33,33']);
+    expect(gaveta.getByLabelText('Descrição da compra')).toHaveValue('Geladeira');
+    expect(gaveta.getByLabelText('Categoria da compra')).toHaveValue('cat-educacao');
+    expect(store.getSnapshot()).toBe(antes);
+    expect(localStorage.getItem(CHAVE_ESTADO)).toBe(gravadoAntes);
+
+    await usuario.dblClick(confirmar);
+    expect(screen.queryByRole('dialog', { name: 'Compra parcelada' })).not.toBeInTheDocument();
+    expect(store.getSnapshot().historico.passado).toHaveLength(1);
+    const gravado = lerEstadoSalvo();
+    const parcelas = gravado.transacoes.filter((t) => t.descricao.startsWith('Geladeira'));
+    expect(parcelas.map((t) => [t.contaId, t.data, t.valor, t.parcela?.numero])).toEqual([
+      [visa.id, '2026-12-21', 3335, 1],
+      [visa.id, '2027-01-21', 3333, 2],
+      [visa.id, '2027-02-21', 3333, 3],
+    ]);
+    expect(new Set(parcelas.map((t) => t.parcela?.grupoId)).size).toBe(1);
+    expect(gravado.pagamentosFatura).toEqual(estado.pagamentosFatura);
+    await usuario.click(screen.getByRole('button', { name: 'Próxima fatura' }));
+    expect(screen.getByTestId('fatura-total')).toHaveTextContent('R$ 83,35');
+    unmount();
+    renderizarApp('/cartoes?cartao=cartao&mes=2027-02');
+    expect(screen.getByTestId('fatura-total')).toHaveTextContent('R$ 33,33');
+  });
+
+  it('agrupa parcelas no mesmo ciclo, descarta entradas inválidas e cancela sem gravar', async () => {
+    const usuario = userEvent.setup();
+    const visa = { ...cartao, cartao: { ...CFG, diaFechamento: 28 } };
+    const { store } = renderizarApp('/cartoes', construirEstado({ contas: [visa] }));
+    const antes = store.getSnapshot();
+    const gravadoAntes = localStorage.getItem(CHAVE_ESTADO);
+    const gaveta = await abrirCompra(usuario, '2027-01-29');
+    const fevereiro = fatura('fevereiro de 2027');
+    expect(fevereiro.getByText('Vence em 27/03/2027')).toBeInTheDocument();
+    expect(fevereiro.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1/2 · 29/01/2027 · R$ 50,01',
+      '2/2 · 28/02/2027 · R$ 50,00',
+    ]);
+    expect(totaisProjetados('fevereiro de 2027')).toEqual(['R$ 0,00', 'R$ 100,01', 'R$ 100,01']);
+    expect(gaveta.getByRole('button', { name: 'Lançar compra parcelada' })).toBeEnabled();
+
+    const data = gaveta.getByLabelText('Data da primeira parcela');
+    fireEvent.change(data, { target: { value: '' } });
+    expect(gaveta.getByText('Informe uma data válida.')).toBeInTheDocument();
+    expect(gaveta.queryByRole('region', { name: 'Impacto nas faturas' })).not.toBeInTheDocument();
+    expect(gaveta.getByRole('button', { name: 'Lançar compra parcelada' })).toBeDisabled();
+    fireEvent.change(data, { target: { value: '2027-01-29' } });
+    const valor = gaveta.getByLabelText('Valor total');
+    await usuario.clear(valor);
+    await usuario.type(valor, '0,01');
+    expect(gaveta.getByText('O valor total deve ser de ao menos 1 centavo por parcela.')).toBeInTheDocument();
+    await usuario.clear(valor);
+    await usuario.type(valor, '150,00');
+    expect(totaisProjetados('fevereiro de 2027')).toEqual(['R$ 0,00', 'R$ 150,00', 'R$ 150,00']);
+    await usuario.click(gaveta.getByRole('button', { name: 'Fechar' }));
+    expect(store.getSnapshot()).toBe(antes);
+    expect(localStorage.getItem(CHAVE_ESTADO)).toBe(gravadoAntes);
+    await usuario.click(screen.getByRole('button', { name: 'Compra parcelada' }));
+    expect(screen.getByLabelText('Valor total')).toHaveValue('');
+  });
+
+  it('pede nova confirmação quando mudam os lançamentos ou o ciclo da fatura', async () => {
+    const usuario = userEvent.setup();
+    const { store } = renderizarApp('/cartoes', base());
+    const gaveta = await abrirCompra(usuario, '2026-12-20');
+    await preencherLancamento(usuario, gaveta);
+    const confirmar = gaveta.getByRole('button', { name: 'Lançar compra parcelada' });
+    const adicional = compra('Mercado', '2026-12-19', 2000);
+    act(() => { store.aplicar((s) => ok({ ...s, transacoes: [adicional] })); });
+    await usuario.click(confirmar);
+    expect(gaveta.getByRole('alert')).toHaveTextContent('Revise os novos valores e confirme novamente');
+    expect(totaisProjetados('dezembro de 2026')).toEqual(['R$ 20,00', 'R$ 50,01', 'R$ 70,01']);
+    expect(lerEstadoSalvo().transacoes).toEqual([adicional]);
+
+    act(() => {
+      store.aplicar((s) => editarConta(s, cartao.id, { ...cartao, cartao: { ...CFG, diaFechamento: 18 } }));
+    });
+    await usuario.click(confirmar);
+    expect(gaveta.getByRole('alert')).toHaveTextContent('A prévia mudou');
+    expect(gaveta.queryByRole('region', { name: 'dezembro de 2026' })).not.toBeInTheDocument();
+    expect(totaisProjetados('janeiro de 2027')).toEqual(['R$ 20,00', 'R$ 50,01', 'R$ 70,01']);
+    expect(lerEstadoSalvo().transacoes).toEqual([adicional]);
+
+    await usuario.click(confirmar);
+    expect(lerEstadoSalvo().transacoes).toHaveLength(3);
+    expect(screen.queryByRole('dialog', { name: 'Compra parcelada' })).not.toBeInTheDocument();
+  });
+
+  it('bloqueia a confirmação se o cartão da prévia for arquivado mesmo com outro cartão ativo', async () => {
+    const usuario = userEvent.setup();
+    const { store } = renderizarApp('/cartoes?cartao=cartao', construirEstado({
+      contas: [cartao, { ...cartao, id: 'outro', nome: 'Mastercard' }],
+    }));
+    const gaveta = await abrirCompra(usuario, '2026-12-20');
+    await preencherLancamento(usuario, gaveta);
+    act(() => {
+      store.aplicar((s) => ok({ ...s, contas: s.contas.map((c) => c.id === cartao.id ? { ...c, arquivada: true } : c) }));
+    });
+    await usuario.click(gaveta.getByRole('button', { name: 'Lançar compra parcelada' }));
+    expect(gaveta.getByText('O cartão selecionado não está mais disponível.')).toBeInTheDocument();
+    expect(gaveta.getByRole('button', { name: 'Lançar compra parcelada' })).toBeDisabled();
+    expect(lerEstadoSalvo().transacoes).toEqual([]);
+  });
+
+  it('preserva a simulação e o histórico se a gravação falhar e permite repetir a confirmação', async () => {
+    const usuario = userEvent.setup();
+    const { store } = renderizarApp('/cartoes', base());
+    const gaveta = await abrirCompra(usuario, '2026-12-20');
+    await preencherLancamento(usuario, gaveta);
+    const antes = store.getSnapshot();
+    const confirmar = gaveta.getByRole('button', { name: 'Lançar compra parcelada' });
+    const gravar = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('Cota excedida'); });
+    try {
+      await usuario.click(confirmar);
+      expect(gaveta.getByRole('alert')).toHaveTextContent('Não foi possível gravar');
+      expect(gaveta.getByLabelText('Descrição da compra')).toHaveValue('Geladeira');
+      expect(totaisProjetados('dezembro de 2026')).toEqual(['R$ 0,00', 'R$ 50,01', 'R$ 50,01']);
+      expect(store.getSnapshot()).toBe(antes);
+      expect(lerEstadoSalvo().transacoes).toEqual([]);
+    } finally {
+      gravar.mockRestore();
+    }
+    await usuario.click(confirmar);
+    expect(lerEstadoSalvo().transacoes.map((t) => t.valor)).toEqual([5001, 5000]);
+    expect(screen.queryByRole('dialog', { name: 'Compra parcelada' })).not.toBeInTheDocument();
   });
 });

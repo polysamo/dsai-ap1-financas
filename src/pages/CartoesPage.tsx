@@ -9,7 +9,7 @@ import { EmptyState } from '../components/EmptyState';
 import {
   cartoesAtivos,
   cicloFatura,
-  criarCompraParcelada,
+
   excluirPagamento,
   limiteCartao,
   mesFaturaAberta,
@@ -34,7 +34,7 @@ export function CartoesPage() {
   const estado = useEstado();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const [gaveta, setGaveta] = useState<'pagamento' | 'compra' | null>(null);
+  const [gaveta, setGaveta] = useState<'pagamento' | { cartaoId: string } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const hoje = hojeISO();
 
@@ -52,9 +52,17 @@ export function CartoesPage() {
 
   const navegar = (parcial: Record<string, string>) => setParams({ ...(escolhido ? { cartao: escolhido.id } : {}), mes, ...parcial }, { replace: true });
 
+  const fecharCompra = () => setGaveta(null);
+  const gavetaCompra = gaveta && typeof gaveta === 'object' ? (
+    <Drawer aberto titulo="Compra parcelada" onFechar={fecharCompra}>
+      <CompraParceladaForm key={gaveta.cartaoId} contaId={gaveta.cartaoId} onConcluir={fecharCompra} />
+    </Drawer>
+  ) : null;
+
   if (!escolhido) {
     return (
       <div>
+        {gavetaCompra}
         <TituloPagina>Cartões</TituloPagina>
         <EmptyState
           titulo="Nenhum cartão de crédito"
@@ -68,11 +76,12 @@ export function CartoesPage() {
 
   return (
     <div>
+      {gavetaCompra}
       <TituloPagina
         acoes={
           escolhido.cartao ? (
             <>
-              <Botao variante="secundario" onClick={() => setGaveta('compra')}>Compra parcelada</Botao>
+              <Botao variante="secundario" onClick={() => setGaveta({ cartaoId: escolhido.id })}>Compra parcelada</Botao>
               {resumo && resumo.restante > 0 ? <Botao onClick={() => setGaveta('pagamento')}>Pagar fatura</Botao> : null}
             </>
           ) : undefined
@@ -211,17 +220,7 @@ export function CartoesPage() {
                 }}
               />
             </Drawer>
-            <Drawer aberto={gaveta === 'compra'} titulo="Compra parcelada" onFechar={() => setGaveta(null)}>
-              <CompraParceladaForm
-                contaId={escolhido.id}
-                categorias={estado.categorias}
-                onSalvar={(dados) => {
-                  const r = store.aplicar((s) => criarCompraParcelada(s, dados));
-                  if (r.ok) setGaveta(null);
-                  return r;
-                }}
-              />
-            </Drawer>
+
           </>
         )}
       </div>
