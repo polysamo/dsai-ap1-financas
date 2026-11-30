@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AcoesImportacaoExtrato } from '../components/AcoesImportacaoExtrato';
 import { CsvMapeamento } from '../components/CsvMapeamento';
 import { CsvPrevia, type LinhaPrevia } from '../components/CsvPrevia';
 import { Alerta, Botao, Cartao, CampoSelect, TituloPagina } from '../components/ui';
 import { EmptyState } from '../components/EmptyState';
+import { SelecionarArquivoExtrato } from '../components/SelecionarArquivoExtrato';
 import {
   adivinharMapeamento,
   decodificar,
@@ -18,7 +20,8 @@ import {
   validarArquivo,
 } from '../domain/csv';
 import { hojeISO } from '../domain/date';
-import type { MapeamentoCsv } from '../domain/types';
+import { dataCorte } from '../domain/periodosConciliados';
+import { falha, type AppState, type MapeamentoCsv } from '../domain/types';
 import { lerArquivoBuffer } from '../lib/download';
 import { useEstado, useStore } from '../state/store';
 import './ImportarCsvPage.css';
@@ -47,8 +50,6 @@ export function ImportarCsvPage() {
   const [categoriasEscolhidas, setCategoriasEscolhidas] = useState<Record<number, string>>({});
   const [erro, setErro] = useState<string | null>(null);
   const [resumo, setResumo] = useState<Resumo | null>(null);
-  const [arrastando, setArrastando] = useState(false);
-  const entrada = useRef<HTMLInputElement>(null);
 
   const ultimaImportacao = estado.importacoes[estado.importacoes.length - 1];
 
@@ -60,8 +61,7 @@ export function ImportarCsvPage() {
     setCategoriasEscolhidas({});
   };
 
-  const carregarArquivo = async (arquivo: File | undefined) => {
-    if (!arquivo) return;
+  const carregarArquivo = async (arquivo: File) => {
     setErro(null);
     setResumo(null);
     const valido = validarArquivo(arquivo.name, arquivo.size);
@@ -96,11 +96,13 @@ export function ImportarCsvPage() {
     if (!linhasCsv || !mapeamento) return [];
     const interpretadas = interpretarLinhas(linhasCsv, mapeamento);
     const duplicadas = marcarDuplicatas(interpretadas, estado, contaEfetiva);
+    const corte = dataCorte(estado, contaEfetiva);
     return interpretadas.map((l) => {
       const duplicata = duplicadas.has(l.indice);
       return {
         ...l,
         duplicata,
+        protegida: Boolean(!l.erro && l.data && corte && l.data <= corte && (!duplicata || selecao[l.indice])),
         selecionada: l.erro ? false : (selecao[l.indice] ?? !duplicata),
         categoriaId: l.erro ? undefined : (categoriasEscolhidas[l.indice] ?? sugerirCategoria(estado, l.descricao, l.tipo)),
         tags: l.erro ? [] : sugerirTags(estado, l.descricao, l.tipo),
@@ -112,12 +114,16 @@ export function ImportarCsvPage() {
   const comErro = linhas.filter((l) => l.erro).length;
   const ignoradas = linhas.length - aImportar.length - comErro;
 
-  const confirmar = () => {
-    if (!mapeamento) return;
+  const criarLote = (s: AppState) => {
+    if (!mapeamento) return falha('Confira o mapeamento do arquivo.');
     const itens = aImportar.map((l) => ({ data: l.data!, descricao: l.descricao, valor: l.valor, tipo: l.tipo, categoriaId: l.categoriaId ?? '', tags: l.tags }));
+    return importarTransacoes(s, contaEfetiva, itens, mapeamento, hojeISO());
+  };
+
+  const confirmar = () => {
     let criada = '';
     const r = store.aplicar((s) => {
-      const imp = importarTransacoes(s, contaEfetiva, itens, mapeamento, hojeISO());
+      const imp = criarLote(s);
       if (!imp.ok) return imp;
       criada = imp.valor.importacao.id;
       return { ok: true, valor: imp.valor.estado };
@@ -127,7 +133,7 @@ export function ImportarCsvPage() {
       return;
     }
     setErro(null);
-    setResumo({ importacaoId: criada, importadas: itens.length, ignoradas, comErro });
+    setResumo({ importacaoId: criada, importadas: aImportar.length, ignoradas, comErro });
     reiniciar();
   };
 
@@ -136,12 +142,6 @@ export function ImportarCsvPage() {
     if (!r.ok) return setErro(r.erro);
     setErro(null);
     setResumo(null);
-  };
-
-  const soltar = (e: DragEvent) => {
-    e.preventDefault();
-    setArrastando(false);
-    void carregarArquivo(e.dataTransfer.files[0]);
   };
 
   return (
@@ -186,32 +186,7 @@ export function ImportarCsvPage() {
                   </option>
                 ))}
               </CampoSelect>
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setArrastando(true);
-                }}
-                onDragLeave={() => setArrastando(false)}
-                onDrop={soltar}
-                className={`importar-soltar${arrastando ? ' importar-soltar--ativo' : ''}`}
-              >
-                <p className="importar-soltar-texto">Arraste um arquivo .csv aqui ou</p>
-                <Botao variante="secundario" onClick={() => entrada.current?.click()}>
-                  Selecionar arquivo
-                </Botao>
-                <input
-                  ref={entrada}
-                  type="file"
-                  accept=".csv,text/csv"
-                  aria-label="Arquivo CSV"
-                  className="importar-oculto"
-                  onChange={(e) => {
-                    void carregarArquivo(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-                {nomeArquivo ? <p className="importar-arquivo-nome">Arquivo: {nomeArquivo}</p> : null}
-              </div>
+              <SelecionarArquivoExtrato formato="CSV" nomeArquivo={nomeArquivo} carregarArquivo={carregarArquivo} informarErro={setErro} />
             </div>
           </Cartao>
         )}
@@ -239,14 +214,14 @@ export function ImportarCsvPage() {
                   onCategoria={(i, c) => setCategoriasEscolhidas((s) => ({ ...s, [i]: c }))}
                 />
               )}
-              <div className="importar-acoes">
+              <AcoesImportacaoExtrato className="importar-acoes" contaId={contaEfetiva} linhas={linhas} criarLote={criarLote} informarErro={setErro}>
                 <Botao disabled={aImportar.length === 0} onClick={confirmar}>
                   {aImportar.length === 1 ? 'Importar 1 transação' : `Importar ${aImportar.length} transações`}
                 </Botao>
                 <Botao variante="secundario" onClick={reiniciar}>
                   Cancelar
                 </Botao>
-              </div>
+              </AcoesImportacaoExtrato>
             </Cartao>
           </>
         ) : null}

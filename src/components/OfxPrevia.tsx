@@ -7,6 +7,7 @@ import type { Categoria } from '../domain/types';
 
 export interface LinhaPreviaOfx extends LinhaOfx {
   duplicata?: OrigemDuplicata;
+  protegida?: boolean;
   selecionada: boolean;
   categoriaId?: string;
 }
@@ -20,6 +21,7 @@ interface Props {
 
 function situacao(l: LinhaPreviaOfx): { texto: string; classe: string } {
   if (l.erro) return { texto: `Erro: ${l.erro}`, classe: 'ofx-previa__situacao--erro' };
+  if (l.protegida) return { texto: 'Período protegido', classe: 'ofx-previa__situacao--duplicata' };
   if (l.duplicata === 'fitid') return { texto: 'Já importada (FITID)', classe: 'ofx-previa__situacao--duplicata' };
   if (l.duplicata === 'dados') return { texto: 'Possível duplicata', classe: 'ofx-previa__situacao--duplicata' };
   return { texto: 'Pronta', classe: 'ofx-previa__situacao--pronta' };

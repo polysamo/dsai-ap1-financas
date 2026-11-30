@@ -1,6 +1,7 @@
 import { dataDaParcela } from './cartoes';
 import { dataValida, mesDe, somarDias } from './date';
 import { novoId, proximoTempo } from './id';
+import { bloqueioPeriodo } from './periodosConciliados';
 import { DESCRICAO_MAX } from './transacoes';
 import {
   falha,
@@ -93,6 +94,8 @@ export function marcarComoPago(estado: AppState, id: string, dados: DadosBaixa):
     return falha(`Escolha uma categoria ativa de ${item.tipo === 'despesa' ? 'despesa' : 'receita'}.`, 'categoriaId');
   }
   if (!dataValida(dados.data)) return falha('Informe uma data válida.', 'data');
+  const bloqueio = bloqueioPeriodo(estado, dados.contaId, dados.data);
+  if (bloqueio) return falha(bloqueio);
 
   const transacao: Transacao = {
     id: novoId(),
@@ -116,6 +119,9 @@ export function reabrirAgendamento(estado: AppState, id: string): Resultado<AppS
   const item = estado.agenda.find((a) => a.id === id);
   if (!item) return falha('Lançamento não encontrado.');
   if (!item.pagoEm) return falha('Este lançamento não está pago.');
+  const transacao = estado.transacoes.find((t) => t.id === item.transacaoId);
+  const bloqueio = transacao && bloqueioPeriodo(estado, transacao.contaId, transacao.data);
+  if (bloqueio) return falha(bloqueio);
   return ok({
     ...estado,
     transacoes: estado.transacoes.filter((t) => t.id !== item.transacaoId),

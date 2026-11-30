@@ -1,4 +1,5 @@
 import { dataValida } from './date';
+import { bloqueioEdicaoTransacao, bloqueioPeriodo } from './periodosConciliados';
 import { TAGS_MAX, validarTags } from './tags';
 import { totaisTransacoes, type TotaisTransacoes } from './transacoes';
 import { falha, ok, type AppState, type DataISO, type Resultado, type Transacao } from './types';
@@ -108,6 +109,11 @@ export function aplicarLote(estado: AppState, ids: ReadonlySet<string>, alteraca
       puladas.push({ id: t.id, motivo: r });
       return t;
     }
+    const bloqueio = bloqueioEdicaoTransacao(estado, t, r);
+    if (bloqueio) {
+      puladas.push({ id: t.id, motivo: bloqueio });
+      return t;
+    }
     alteradas++;
     return r;
   });
@@ -119,10 +125,17 @@ export function aplicarLote(estado: AppState, ids: ReadonlySet<string>, alteraca
 }
 
 export function excluirLote(estado: AppState, ids: ReadonlySet<string>): Resultado<ResultadoLote> {
-  const restantes = estado.transacoes.filter((t) => !ids.has(t.id));
+  const puladas: Pulada[] = [];
+  const restantes = estado.transacoes.filter((t) => {
+    if (!ids.has(t.id)) return true;
+    const motivo = bloqueioPeriodo(estado, t.contaId, t.data);
+    if (!motivo) return false;
+    puladas.push({ id: t.id, motivo });
+    return true;
+  });
   const removidas = estado.transacoes.length - restantes.length;
-  if (removidas === 0) return falha('Selecione ao menos uma transação.');
-  return ok({ estado: { ...estado, transacoes: restantes }, alteradas: removidas, puladas: [] });
+  if (removidas === 0) return falha(puladas[0]?.motivo ?? 'Selecione ao menos uma transação.');
+  return ok({ estado: { ...estado, transacoes: restantes }, alteradas: removidas, puladas });
 }
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;

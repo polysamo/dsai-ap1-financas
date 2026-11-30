@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?OFX OFXHEADER="200" VERSION="211" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
+<OFX>
+  <BANKMSGSRSV1>
+    <STMTTRNRS>
+      <TRNUID>EXTRATO-TESTE-202611</TRNUID>
+      <STATUS><CODE>0</CODE><SEVERITY>INFO</SEVERITY></STATUS>
+      <STMTRS>
+        <CURDEF>BRL</CURDEF>
+        <BANKACCTFROM>
+          <BANKID>0000</BANKID>
+          <ACCTID>CONTA-TESTE</ACCTID>
+          <ACCTTYPE>CHECKING</ACCTTYPE>
+        </BANKACCTFROM>
+        <BANKTRANLIST>
+          <DTSTART>20261101</DTSTART>
+          <DTEND>20261121</DTEND>
+          <STMTTRN>
+            <TRNTYPE>CREDIT</TRNTYPE>
+            <DTPOSTED>20261104090000[-3:BRT]</DTPOSTED>
+            <TRNAMT>275.00</TRNAMT>
+            <FITID>TESTE-202611-01</FITID>
+            <NAME>Venda de livros</NAME>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261106</DTPOSTED>
+            <TRNAMT>-64.80</TRNAMT>
+            <FITID>TESTE-202611-02</FITID>
+            <NAME>Papelaria do bairro</NAME>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261114</DTPOSTED>
+            <TRNAMT>-28.45</TRNAMT>
+            <FITID>TESTE-202611-03</FITID>
+            <NAME>Farmácia Central</NAME>
+            <MEMO>Compra no débito</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20261121</DTPOSTED>
+            <TRNAMT>-120.00</TRNAMT>
+            <FITID>TESTE-202611-04</FITID>
+            <NAME>Conta de internet</NAME>
+          </STMTTRN>
+        </BANKTRANLIST>
+        <LEDGERBAL>
+          <BALAMT>561.75</BALAMT>
+          <DTASOF>20261121</DTASOF>
+        </LEDGERBAL>
+      </STMTRS>
+    </STMTTRNRS>
+  </BANKMSGSRSV1>
+</OFX>

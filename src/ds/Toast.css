@@ -14,7 +14,7 @@
   pointer-events: auto;
   animation: ds-toast-entrar var(--mov-normal) var(--mov-curva-saida);
 }
-.ds-toast__texto { flex: 1; }
+.ds-toast__texto { flex: 1; overflow-wrap: anywhere; }
 .ds-toast--sucesso { border-left-color: var(--cor-sucesso); }
 .ds-toast--erro { border-left-color: var(--cor-perigo); }
 .ds-toast--aviso { border-left-color: var(--cor-aviso); }

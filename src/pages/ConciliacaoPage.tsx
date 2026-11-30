@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Alerta, Botao, CampoSelect, CampoTexto, Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
 import {
   TOLERANCIA_PADRAO,
   calcularConciliacao,
+  contasConciliaveis,
   descartarRascunho,
   fecharConciliacao,
   historicoConta,
@@ -20,8 +21,8 @@ import {
   type ParSugerido,
   type Rascunho,
 } from '../domain/conciliacao';
-import { efeitoTransacao, ordenarContas } from '../domain/contas';
-import { formatarData } from '../domain/date';
+import { efeitoTransacao, saldoContaAte } from '../domain/contas';
+import { dataValida, formatarData } from '../domain/date';
 import { formatarMoeda, parseValor, valorParaCampo } from '../domain/money';
 import type { AppState, Resultado } from '../domain/types';
 import { useEstado, useStore } from '../state/store';
@@ -29,8 +30,9 @@ import './ConciliacaoPage.css';
 
 export function ConciliacaoPage() {
   const estado = useEstado();
-  const contas = ordenarContas(estado.contas.filter((c) => !c.arquivada && c.tipo !== 'cartao'));
-  const [contaId, setContaId] = useState('');
+  const contas = contasConciliaveis(estado.contas);
+  const [parametros, setParametros] = useSearchParams();
+  const contaId = parametros.get('conta');
   const conta = contas.find((c) => c.id === contaId) ?? contas[0];
 
   return (
@@ -50,7 +52,11 @@ export function ConciliacaoPage() {
         </EstadoVazio>
       ) : (
         <>
-          <CampoSelect label="Conta" value={conta.id} onChange={(e) => setContaId(e.target.value)}>
+          <CampoSelect label="Conta" value={conta.id} onChange={(e) => {
+            const novos = new URLSearchParams(parametros);
+            novos.set('conta', e.target.value);
+            setParametros(novos, { replace: true });
+          }}>
             {contas.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nome}
@@ -86,6 +92,9 @@ function PainelConta({ contaId }: { contaId: string }) {
   const [toleranciaTxt, setToleranciaTxt] = useState(String(TOLERANCIA_PADRAO));
   const [sugestao, setSugestao] = useState<Sugestao | null>(null);
 
+  useEffect(() => setDataTxt(salvo.data), [salvo.data]);
+  useEffect(() => setSaldoTxt(salvo.saldoExtrato === null ? '' : valorParaCampo(salvo.saldoExtrato)), [salvo.saldoExtrato]);
+
   const saldoDigitado = saldoTxt.trim() === '' ? null : parseValor(saldoTxt);
   const saldoInvalido = saldoTxt.trim() !== '' && saldoDigitado === null;
   const atual: Rascunho = { data: dataTxt, saldoExtrato: saldoDigitado, marcadas: salvo.marcadas };
@@ -97,6 +106,9 @@ function PainelConta({ contaId }: { contaId: string }) {
   const marcadasIds = new Set(resumo.marcadas.map((t) => t.id));
   const categorias = new Map(estado.categorias.map((c) => [c.id, c.nome]));
   const diferenca = resumo.diferenca;
+  const corte = historico[0]?.data;
+  const corteAposReabrir = historico[1]?.data;
+  const faltamTransacoes = dataValida(dataTxt) && resumo.pendentes.length > 0;
 
   const erroDe = (campo: string) => {
     if (erroCampo?.campo === campo) return erroCampo.erro;
@@ -136,6 +148,10 @@ function PainelConta({ contaId }: { contaId: string }) {
       setErroCampo({ campo: v.campo, erro: v.erro });
       return;
     }
+    if (resumo.pendentes.length > 0) {
+      setErro('Confira todas as transações pendentes antes de fechar a conciliação.');
+      return;
+    }
     if (diferenca === 0) fechar(false);
     else setDialogo('ajuste');
   };
@@ -159,6 +175,8 @@ function PainelConta({ contaId }: { contaId: string }) {
   return (
     <>
       {erro ? <Alerta>{erro}</Alerta> : null}
+
+      {corte ? <p role="status">Período protegido até {formatarData(corte)}, inclusive.</p> : null}
 
       <Cartao titulo="Extrato do banco">
         <div className="concil-form">
@@ -199,22 +217,39 @@ function PainelConta({ contaId }: { contaId: string }) {
           </div>
         </dl>
         <div className="concil-acoes">
-          <Botao onClick={pedirFechamento} disabled={diferenca !== 0}>
+          <Botao onClick={pedirFechamento} disabled={diferenca !== 0 || faltamTransacoes}>
             Fechar conciliação
           </Botao>
-          <Botao variante="secundario" onClick={pedirFechamento} disabled={diferenca === null || diferenca === 0}>
+          <Botao variante="secundario" onClick={pedirFechamento} disabled={diferenca === null || diferenca === 0 || faltamTransacoes}>
             Fechar com ajuste
           </Botao>
           <Botao variante="link" onClick={() => setDialogo('descartar')} disabled={semRascunho}>
             Descartar rascunho
           </Botao>
         </div>
-        {diferenca !== null && diferenca !== 0 ? (
+        {faltamTransacoes ? (
+          <p className="concil-intro" role="status">Confira todas as transações pendentes antes de fechar a conciliação.</p>
+        ) : null}
+        {!faltamTransacoes && diferenca !== null && diferenca !== 0 ? (
           <p className="concil-intro" role="status">
-            O extrato está {formatarMoeda(Math.abs(diferenca))} {diferenca > 0 ? 'acima' : 'abaixo'} do saldo conciliado. Marque as transações que faltam ou feche com ajuste.
+            O extrato está {formatarMoeda(Math.abs(diferenca))} {diferenca > 0 ? 'acima' : 'abaixo'} do saldo conciliado. Confira os valores ou feche com ajuste.
           </p>
         ) : null}
       </Cartao>
+
+      {resumo.outrosMovimentos.length > 0 ? (
+        <Cartao titulo="Transferências e pagamentos incluídos">
+          <ul className="concil-lista" aria-label="Transferências e pagamentos incluídos">
+            {resumo.outrosMovimentos.map((m) => (
+              <li key={`${m.descricao}:${m.id}`} className="concil-linha">
+                <span className="concil-linha-data">{formatarData(m.data)}</span>{' '}
+                <span className="concil-linha-desc">{m.descricao}</span>{' '}
+                <Valor centavos={m.valor} texto={formatarMoeda(m.valor)} />
+              </li>
+            ))}
+          </ul>
+        </Cartao>
+      ) : null}
 
       <Cartao titulo="Transações da conta">
         {resumo.elegiveis.length === 0 ? (
@@ -327,16 +362,22 @@ function PainelConta({ contaId }: { contaId: string }) {
           <EstadoVazio titulo="Nenhuma conciliação fechada">Quando você fechar uma conciliação ela aparece aqui.</EstadoVazio>
         ) : (
           <ul className="concil-historico" aria-label="Histórico">
-            {historico.map((h) => (
-              <li key={h.id} className="concil-historico-item">
-                <span>{formatarData(h.data)}</span>
-                <span>Saldo do extrato: {formatarMoeda(h.saldoExtrato)}</span>
-                <span>
-                  {h.transacaoIds.length} {h.transacaoIds.length === 1 ? 'transação' : 'transações'}
-                </span>
-                <span>{h.ajuste === 0 ? 'Sem ajuste' : `Ajuste: ${formatarMoeda(h.ajuste)}`}</span>
-              </li>
-            ))}
+            {historico.map((h) => {
+              const divergencia = h.saldoExtrato - saldoContaAte(estado, contaId, h.data);
+              return (
+                <li key={h.id} className="concil-historico-item">
+                  <span>{formatarData(h.data)}</span>
+                  <span>Saldo do extrato: {formatarMoeda(h.saldoExtrato)}</span>
+                  <span>
+                    {h.transacaoIds.length} {h.transacaoIds.length === 1 ? 'transação' : 'transações'}
+                  </span>
+                  <span>{h.ajuste === 0 ? 'Sem ajuste' : `Ajuste: ${formatarMoeda(h.ajuste)}`}</span>
+                  {divergencia !== 0 ? (
+                    <span>Diferença de {formatarMoeda(divergencia)} entre o extrato e o saldo reconstruído. Reabra para revisar.</span>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Cartao>
@@ -353,7 +394,9 @@ function PainelConta({ contaId }: { contaId: string }) {
       {dialogo === 'reabrir' ? (
         <ConfirmDialog
           titulo="Reabrir última conciliação"
-          mensagem="As transações dessa conciliação voltam a poder ser editadas e a transação de ajuste, se houver, será apagada."
+          mensagem={`O extrato e as marcações voltam ao rascunho. O ajuste deste fechamento, se houver, será apagado. ${corteAposReabrir
+            ? `A conta continuará protegida até ${formatarData(corteAposReabrir)}, inclusive.`
+            : 'A conta ficará sem período protegido.'}`}
           rotuloConfirmar="Reabrir"
           perigo
           onConfirmar={() => {

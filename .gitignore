@@ -7,3 +7,8 @@ dist
 
 .vercel
 .env*
+/docs/
+.agents/
+
+.codex/
+.opencode/

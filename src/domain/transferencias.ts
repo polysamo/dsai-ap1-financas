@@ -1,3 +1,4 @@
+import { bloqueioPeriodo } from './periodosConciliados';
 import { dataValida } from './date';
 import { novoId, proximoTempo } from './id';
 import { falha, ok, type AppState, type Centavos, type Conta, type DataISO, type Resultado } from './types';
@@ -54,9 +55,15 @@ function validar(estado: AppState, dados: DadosTransferencia, anterior?: Transfe
 
 export const listaTransferencias = (estado: Pick<AppState, 'transferencias'>): Transferencia[] => estado.transferencias ?? [];
 
+function bloqueioTransferencia(estado: AppState, dados: DadosTransferencia): string | undefined {
+  return bloqueioPeriodo(estado, dados.contaOrigemId, dados.data) ?? bloqueioPeriodo(estado, dados.contaDestinoId, dados.data);
+}
+
 export function criarTransferencia(estado: AppState, dados: DadosTransferencia): Resultado<AppState> {
   const v = validar(estado, dados);
   if (!v.ok) return v;
+  const bloqueio = bloqueioTransferencia(estado, v.valor);
+  if (bloqueio) return falha(bloqueio);
   const nova: Transferencia = { id: novoId(), ...v.valor, criadaEm: proximoTempo() };
   return ok({ ...estado, transferencias: [...listaTransferencias(estado), nova] });
 }
@@ -66,11 +73,20 @@ export function editarTransferencia(estado: AppState, id: string, dados: DadosTr
   if (!atual) return falha('Transferência não encontrada.');
   const v = validar(estado, dados, atual);
   if (!v.ok) return v;
+  const financeiroMudou = atual.data !== dados.data || atual.valor !== dados.valor;
+  for (const lado of ['contaOrigemId', 'contaDestinoId'] as const) {
+    if (!financeiroMudou && atual[lado] === dados[lado]) continue;
+    const bloqueio = bloqueioPeriodo(estado, atual[lado], atual.data) ?? bloqueioPeriodo(estado, dados[lado], dados.data);
+    if (bloqueio) return falha(bloqueio);
+  }
   return ok({ ...estado, transferencias: listaTransferencias(estado).map((t) => (t.id === id ? { ...t, ...v.valor } : t)) });
 }
 
 export function excluirTransferencia(estado: AppState, id: string): Resultado<AppState> {
-  if (!listaTransferencias(estado).some((t) => t.id === id)) return falha('Transferência não encontrada.');
+  const atual = listaTransferencias(estado).find((t) => t.id === id);
+  if (!atual) return falha('Transferência não encontrada.');
+  const bloqueio = bloqueioTransferencia(estado, atual);
+  if (bloqueio) return falha(bloqueio);
   return ok({ ...estado, transferencias: listaTransferencias(estado).filter((t) => t.id !== id) });
 }
 

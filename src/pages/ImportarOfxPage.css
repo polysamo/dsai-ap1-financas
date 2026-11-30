@@ -15,46 +15,6 @@
   }
 }
 
-.ofx-pagina__soltar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--esp-2);
-  padding: var(--esp-4);
-  text-align: center;
-  font-size: var(--texto-sm);
-  border: 2px dashed var(--cor-borda-forte);
-  border-radius: var(--raio);
-}
-
-.ofx-pagina__soltar--ativo {
-  border-color: var(--cor-primaria);
-  background: var(--cor-primaria-suave);
-}
-
-.ofx-pagina__texto {
-  margin: 0;
-  color: var(--cor-texto-suave);
-}
-
-.ofx-pagina__nota {
-  margin: 0;
-  font-size: var(--texto-xs);
-  color: var(--cor-texto-suave);
-}
-
-.ofx-pagina__oculto {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  border: 0;
-}
-
 .ofx-pagina__linha-acao {
   display: flex;
   flex-wrap: wrap;

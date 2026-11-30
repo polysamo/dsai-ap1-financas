@@ -1,6 +1,7 @@
 import { saldoConta } from './contas';
 import { dataValida, diasNoMes, mesDe, somarMeses } from './date';
 import { novoId, proximoTempo } from './id';
+import { bloqueioPeriodo } from './periodosConciliados';
 import { DESCRICAO_MAX } from './transacoes';
 import {
   falha,
@@ -145,6 +146,8 @@ export function criarCompraParcelada(estado: AppState, dados: DadosCompraParcela
   const categoria = estado.categorias.find((c) => c.id === dados.categoriaId);
   if (!categoria || categoria.tipo !== 'despesa' || categoria.arquivada) return falha('Escolha uma categoria de despesa ativa.', 'categoriaId');
 
+  const bloqueio = bloqueioPeriodo(estado, conta.id, dados.data);
+  if (bloqueio) return falha(bloqueio);
   const grupoId = novoId();
   const valores = dividirParcelas(dados.valorTotal, dados.parcelas);
   const novas: Transacao[] = valores.map((valor, i) => {
@@ -172,6 +175,10 @@ export function excluirParcela(estado: AppState, transacaoId: string, escopo: Es
   if (!alvo) return falha('Transação não encontrada.');
   const grupo = alvo.parcela?.grupoId;
   const remover = (t: Transacao) => (escopo === 'todas' && grupo ? t.parcela?.grupoId === grupo : t.id === transacaoId);
+  for (const t of estado.transacoes.filter(remover)) {
+    const bloqueio = bloqueioPeriodo(estado, t.contaId, t.data);
+    if (bloqueio) return falha(bloqueio);
+  }
   return ok({ ...estado, transacoes: estado.transacoes.filter((t) => !remover(t)) });
 }
 
@@ -195,11 +202,17 @@ export function registrarPagamento(estado: AppState, dados: DadosPagamento, hoje
   const resumo = resumoFatura(estado, cartao, dados.mesFatura, hoje);
   if (!resumo) return falha('Cartão não configurado.');
   if (dados.valor > resumo.restante) return falha('O valor é maior que o restante da fatura.', 'valor');
+  const bloqueio = bloqueioPeriodo(estado, dados.contaOrigemId, dados.data) ?? bloqueioPeriodo(estado, dados.contaCartaoId, dados.data);
+  if (bloqueio) return falha(bloqueio);
   const pagamento: PagamentoFatura = { id: novoId(), ...dados };
   return ok({ ...estado, pagamentosFatura: [...estado.pagamentosFatura, pagamento] });
 }
 
 export function excluirPagamento(estado: AppState, id: string): Resultado<AppState> {
-  if (!estado.pagamentosFatura.some((p) => p.id === id)) return falha('Pagamento não encontrado.');
+  const pagamento = estado.pagamentosFatura.find((p) => p.id === id);
+  if (!pagamento) return falha('Pagamento não encontrado.');
+  const bloqueio = bloqueioPeriodo(estado, pagamento.contaOrigemId, pagamento.data)
+    ?? bloqueioPeriodo(estado, pagamento.contaCartaoId, pagamento.data);
+  if (bloqueio) return falha(bloqueio);
   return ok({ ...estado, pagamentosFatura: estado.pagamentosFatura.filter((p) => p.id !== id) });
 }
