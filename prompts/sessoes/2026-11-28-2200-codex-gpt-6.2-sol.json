@@ -8,7 +8,16 @@
       "id": "gpt-6.2-sol",
       "providerID": "openai"
     },
-    "host": "codex"
+    "host": "codex",
+    "tokens": {
+      "input_tokens": 2710575,
+      "cached_input_tokens": 2592128,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 12326,
+      "reasoning_output_tokens": 2861,
+      "total_tokens": 2722901
+    },
+    "usage_recorded_at": "2026-11-29T14:14:36.558Z"
   },
   "messages": [
     {
