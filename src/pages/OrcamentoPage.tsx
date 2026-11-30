@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { LinhaOrcamentoItem } from '../components/LinhaOrcamentoItem';
+import { VoltarFechamento } from '../components/VoltarFechamento';
 import { Alerta, Botao, Cartao, EstadoVazio, TituloPagina } from '../components/ui';
 import { KpiCard, MonthPicker } from '../components/novos';
 import { hojeISO, mesDe, mesValido, somarMeses } from '../domain/date';
@@ -18,7 +19,13 @@ export function OrcamentoPage() {
 
   const mesParam = params.get('mes') ?? '';
   const mes = mesValido(mesParam) ? mesParam : mesDe(hojeISO());
-  const irPara = (novo: string) => setParams({ mes: novo }, { replace: true });
+  const retorno = params.get('retorno');
+  const mesFechamento = params.get('mesFechamento');
+  const irPara = (novo: string) => setParams({
+    ...(retorno ? { retorno } : {}),
+    ...(mesFechamento ? { mesFechamento } : {}),
+    mes: novo,
+  }, { replace: true });
 
   const linhas = useMemo(() => linhasOrcamento(estado, mes), [estado, mes]);
   const totais = useMemo(() => totaisOrcamento(linhas), [linhas]);
@@ -35,6 +42,7 @@ export function OrcamentoPage() {
   return (
     <div>
       <TituloPagina descricao="Compare limites mensais e gastos por categoria para decidir onde ajustar." acoes={<Botao onClick={abrirPrimeiroLimite}>Definir limite</Botao>}>Orçamento</TituloPagina>
+      <VoltarFechamento />
       <div className="orcamento-pagina">
         <MonthPicker mes={mes} onChange={irPara} />
 

@@ -174,6 +174,7 @@ export function DashboardPage() {
         descricao="Visão geral do saldo, do mês, do orçamento, das metas e da projeção financeira."
         acoes={
           <div className="dashboard__acoes">
+            <Link to={`/fechamento?mes=${mes}`} className="dashboard__link dashboard__link--secundario">Revisar mês</Link>
             <Button variante={editando ? 'primario' : 'secundario'} aria-pressed={editando} onClick={alternarEdicao}>
               <span className="dashboard__icone-editar" aria-hidden="true">✎</span>{' '}
               Personalizar

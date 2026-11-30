@@ -6,6 +6,7 @@ export interface ItemNavegacao {
 /** Navegação principal, na ordem de exibição. */
 export const itensNavegacao: ItemNavegacao[] = [
   { to: '/', rotulo: 'Dashboard' },
+  { to: '/fechamento', rotulo: 'Fechamento do mês' },
   { to: '/transacoes', rotulo: 'Transações' },
   { to: '/contas', rotulo: 'Contas' },
   { to: '/conciliacao', rotulo: 'Conciliação' },
