@@ -1,0 +1,52 @@
+.conferencia-fatura__conteudo,
+.conferencia-fatura__compra {
+  display: grid;
+  gap: var(--esp-3);
+  min-width: 0;
+}
+
+.conferencia-fatura__conteudo p,
+.conferencia-fatura__conteudo h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.conferencia-fatura__conteudo h3 {
+  font-size: var(--texto-base);
+}
+
+.conferencia-fatura__campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--esp-3);
+}
+
+.conferencia-fatura__lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conferencia-fatura__linha {
+  display: grid;
+  gap: var(--esp-1);
+  padding: var(--esp-2) 0;
+  border-bottom: 1px solid var(--cor-borda);
+  font-size: var(--texto-sm);
+}
+
+.conferencia-fatura__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+
+.conferencia-fatura__compra {
+  padding: var(--esp-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+}
+
+.conferencia-fatura__pagar {
+  justify-self: start;
+}

@@ -58,7 +58,11 @@ export function detectarSeparador(texto: string): Separador {
 }
 
 /** Parser de CSV com campos entre aspas, aspas escapadas ("") e quebras de linha dentro de campo. */
-export function parseCsv(texto: string, separador: Separador = detectarSeparador(texto)): string[][] {
+export function parseCsv(
+  texto: string,
+  separador: Separador = detectarSeparador(texto),
+  opcoes?: { exigirAspasFechadas?: boolean },
+): string[][] {
   const linhas: string[][] = [];
   let linha: string[] = [];
   let campo = '';
@@ -95,6 +99,7 @@ export function parseCsv(texto: string, separador: Separador = detectarSeparador
       fecharLinha();
     } else campo += c;
   }
+  if (dentro && opcoes?.exigirAspasFechadas) throw new Error('O arquivo tem um campo com aspas sem fechamento.');
   if (campo !== '' || linha.length > 0 || temConteudo) fecharLinha();
   return linhas;
 }
@@ -135,7 +140,7 @@ const cabecalhoContem = (cab: string, ...termos: string[]) => termos.some((t) =>
 /** Sugere o mapeamento a partir do cabeçalho e dos dados; o usuário pode ajustar. */
 export function adivinharMapeamento(linhas: string[][]): MapeamentoCsv {
   const primeira = linhas[0] ?? [];
-  const colunas = Math.max(...linhas.map((l) => l.length), 0);
+  const colunas = linhas.reduce((total, linha) => Math.max(total, linha.length), 0);
   const achar = (...termos: string[]) => {
     const i = primeira.findIndex((c) => cabecalhoContem(c, ...termos));
     return i >= 0 ? i : null;
