@@ -21,6 +21,10 @@ export interface VinculoExtrato {
   transacaoId?: string;
 }
 
+export function vinculoExtratoElegivel(sugestao: SugestaoVinculoExtrato | undefined, vinculo: VinculoExtrato): boolean {
+  return Boolean(sugestao && sugestao.transacaoId === vinculo.transacaoId && sugestao.opcoes.some((a) => a.id === vinculo.agendamentoId));
+}
+
 export function sugerirVinculosExtrato(estado: AppState, contaId: string, linhas: LinhaParaConciliar[]): SugestaoVinculoExtrato[] {
   const agendamentos = estado.agenda.filter((a) => !a.pagoEm && (!a.contaId || a.contaId === contaId));
   if (agendamentos.length === 0 || !estado.contas.some((c) => c.id === contaId && !c.arquivada)) return [];
@@ -89,8 +93,7 @@ export function confirmarImportacaoExtrato(
     const sugestoes = new Map(sugerirVinculosExtrato(estado, contaId, linhas).map((s) => [s.indice, s]));
     const escolhidos = new Set<string>();
     for (const [indice, vinculo] of vinculos) {
-      const sugestao = sugestoes.get(indice);
-      if (!sugestao || sugestao.transacaoId !== vinculo.transacaoId || !sugestao.opcoes.some((a) => a.id === vinculo.agendamentoId)) {
+      if (!vinculoExtratoElegivel(sugestoes.get(indice), vinculo)) {
         return falha(`O vínculo da linha ${indice} deixou de ser elegível. Revise a escolha na prévia.`);
       }
       if (escolhidos.has(vinculo.agendamentoId)) return falha('Escolha apenas um movimento para cada agendamento.');

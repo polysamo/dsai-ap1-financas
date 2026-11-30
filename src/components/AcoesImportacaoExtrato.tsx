@@ -8,6 +8,7 @@ import {
 import {
   confirmarImportacaoExtrato,
   sugerirVinculosExtrato,
+  vinculoExtratoElegivel,
   type VinculoExtrato,
 } from '../domain/importacaoExtrato';
 import type { SaldoOfx } from '../domain/ofx';
@@ -20,6 +21,8 @@ import { Alerta, Botao } from './ui';
 interface Props {
   contaId: string;
   linhas: LinhaParaConciliar[];
+  /** Muda quando uma correção é aplicada ou desfeita na prévia de CSV. */
+  revisaoLinhas?: object;
   criarLote: CriarLoteImportacao;
   saldoFinal?: SaldoOfx | null;
   informarErro: (erro: string | null) => void;
@@ -29,7 +32,7 @@ interface Props {
 }
 
 export function AcoesImportacaoExtrato({
-  contaId, linhas, criarLote, saldoFinal = null, informarErro, onImportado, onCancelar, className,
+  contaId, linhas, revisaoLinhas, criarLote, saldoFinal = null, informarErro, onImportado, onCancelar, className,
 }: Props) {
   const estado = useEstado();
   const store = useStore();
@@ -42,6 +45,15 @@ export function AcoesImportacaoExtrato({
     [estado, contaId, linhas, podeConciliar],
   );
   const sugestoes = useMemo(() => sugerirVinculosExtrato(estado, contaId, linhas), [estado, contaId, linhas]);
+  const [revisaoAnterior, setRevisaoAnterior] = useState(revisaoLinhas);
+  if (revisaoAnterior !== revisaoLinhas) {
+    setRevisaoAnterior(revisaoLinhas);
+    if (vinculos.size > 0) {
+      const porIndice = new Map(sugestoes.map((sugestao) => [sugestao.indice, sugestao]));
+      const elegiveis = new Map([...vinculos].filter(([indice, vinculo]) => vinculoExtratoElegivel(porIndice.get(indice), vinculo)));
+      if (elegiveis.size !== vinculos.size) setVinculos(elegiveis);
+    }
+  }
   const aImportar = linhas.filter((l) => l.selecionada).length;
   const temRascunho = estado.conciliacoes?.rascunhos[contaId] !== undefined;
 

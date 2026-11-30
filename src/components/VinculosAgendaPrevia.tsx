@@ -1,5 +1,5 @@
 import { formatarData } from '../domain/date';
-import type { SugestaoVinculoExtrato, VinculoExtrato } from '../domain/importacaoExtrato';
+import { vinculoExtratoElegivel, type SugestaoVinculoExtrato, type VinculoExtrato } from '../domain/importacaoExtrato';
 import { formatarMoeda } from '../domain/money';
 import type { AppState } from '../domain/types';
 import { Botao, CampoSelect, Cartao, Valor } from './ui';
@@ -20,8 +20,7 @@ export function VinculosAgendaPrevia({ estado, sugestoes, vinculos, onSelecionar
   const nomesCategorias = new Map(estado.categorias.map((c) => [c.id, c.nome]));
   const invalidos = new Set<number>();
   for (const [indice, vinculo] of vinculos) {
-    const sugestao = porIndice.get(indice);
-    if (!sugestao || sugestao.transacaoId !== vinculo.transacaoId || !sugestao.opcoes.some((a) => a.id === vinculo.agendamentoId)) {
+    if (!vinculoExtratoElegivel(porIndice.get(indice), vinculo)) {
       invalidos.add(indice);
     }
   }

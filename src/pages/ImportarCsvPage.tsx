@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AcoesImportacaoExtrato } from '../components/AcoesImportacaoExtrato';
 import { CsvMapeamento } from '../components/CsvMapeamento';
@@ -8,16 +8,19 @@ import { EmptyState } from '../components/EmptyState';
 import { SelecionarArquivoExtrato } from '../components/SelecionarArquivoExtrato';
 import {
   adivinharMapeamento,
+  chaveLinhaCsv,
   decodificar,
   desfazerImportacao,
   detectarSeparador,
   importarTransacoes,
+  interpretarLinhaCsv,
   interpretarLinhas,
   marcarDuplicatas,
   parseCsv,
   sugerirCategoria,
   sugerirTags,
   validarArquivo,
+  type CorrecaoCsv,
 } from '../domain/csv';
 import { hojeISO } from '../domain/date';
 import { dataCorte } from '../domain/periodosConciliados';
@@ -45,37 +48,49 @@ export function ImportarCsvPage() {
   const contaEfetiva = contasAtivas.some((c) => c.id === contaId) ? contaId : (contasAtivas[0]?.id ?? '');
   const [nomeArquivo, setNomeArquivo] = useState<string | null>(null);
   const [revisaoArquivo, setRevisaoArquivo] = useState(0);
+  const leituraAtual = useRef(0);
   const [linhasCsv, setLinhasCsv] = useState<string[][] | null>(null);
   const [mapeamento, setMapeamento] = useState<MapeamentoCsv | null>(null);
-  const [selecao, setSelecao] = useState<Record<number, boolean>>({});
-  const [categoriasEscolhidas, setCategoriasEscolhidas] = useState<Record<number, string>>({});
+  const [correcoes, setCorrecoes] = useState(new Map<number, CorrecaoCsv>());
+  // A seleção padrão é implícita. Somente exclusões e autorizações de uma duplicata são registradas.
+  const [selecao, setSelecao] = useState(new Map<number, false | string>());
+  const [categoriasEscolhidas, setCategoriasEscolhidas] = useState(new Map<number, string>());
+  const [avisoMapeamento, setAvisoMapeamento] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [resumo, setResumo] = useState<Resumo | null>(null);
 
   const ultimaImportacao = estado.importacoes[estado.importacoes.length - 1];
 
+  const limparRevisao = () => {
+    setCorrecoes(new Map());
+    setSelecao(new Map());
+    setCategoriasEscolhidas(new Map());
+  };
+
   const reiniciar = () => {
+    leituraAtual.current++;
     setNomeArquivo(null);
     setLinhasCsv(null);
     setMapeamento(null);
-    setSelecao({});
-    setCategoriasEscolhidas({});
+    setAvisoMapeamento(false);
+    limparRevisao();
   };
 
   const carregarArquivo = async (arquivo: File) => {
+    reiniciar();
+    const leitura = leituraAtual.current;
     setErro(null);
     setResumo(null);
     const valido = validarArquivo(arquivo.name, arquivo.size);
     if (!valido.ok) {
-      reiniciar();
       setErro(valido.erro);
       return;
     }
     try {
       const texto = decodificar(new Uint8Array(await lerArquivoBuffer(arquivo)));
+      if (leitura !== leituraAtual.current) return;
       const linhas = parseCsv(texto, detectarSeparador(texto));
       if (linhas.length === 0) {
-        reiniciar();
         setErro('O arquivo está vazio.');
         return;
       }
@@ -85,32 +100,98 @@ export function ImportarCsvPage() {
       setLinhasCsv(linhas);
       setMapeamento(aproveitavel ? lembrado : adivinharMapeamento(linhas));
       setNomeArquivo(arquivo.name);
-      setRevisaoArquivo((v) => v + 1);
-      setSelecao({});
-      setCategoriasEscolhidas({});
+      setRevisaoArquivo(leitura);
     } catch (e) {
-      reiniciar();
-      setErro(e instanceof Error ? e.message : 'Não foi possível ler o arquivo.');
+      if (leitura === leituraAtual.current) {
+        setErro(e instanceof Error ? e.message : 'Não foi possível ler o arquivo.');
+      }
     }
   };
 
-  const linhas: LinhaPrevia[] = useMemo(() => {
-    if (!linhasCsv || !mapeamento) return [];
-    const interpretadas = interpretarLinhas(linhasCsv, mapeamento);
-    const duplicadas = marcarDuplicatas(interpretadas, estado, contaEfetiva);
-    const corte = dataCorte(estado, contaEfetiva);
-    return interpretadas.map((l) => {
-      const duplicata = duplicadas.has(l.indice);
-      return {
-        ...l,
-        duplicata,
-        protegida: Boolean(!l.erro && l.data && corte && l.data <= corte && (!duplicata || selecao[l.indice])),
-        selecionada: l.erro ? false : (selecao[l.indice] ?? !duplicata),
-        categoriaId: l.erro ? undefined : (categoriasEscolhidas[l.indice] ?? sugerirCategoria(estado, l.descricao, l.tipo)),
-        tags: l.erro ? [] : sugerirTags(estado, l.descricao, l.tipo),
-      };
+  const trocarMapeamento = (novo: MapeamentoCsv) => {
+    setAvisoMapeamento(correcoes.size > 0);
+    setErro(null);
+    setMapeamento(novo);
+    setCorrecoes(new Map());
+    limparConfirmacoesDeDuplicata();
+  };
+
+  const limparConfirmacoesDeDuplicata = () => {
+    setSelecao((atual) => new Map([...atual].filter(([, escolha]) => escolha === false)));
+  };
+
+  const trocarConta = (id: string) => {
+    setContaId(id);
+    setErro(null);
+    limparConfirmacoesDeDuplicata();
+  };
+
+  const dadosLinhas = useMemo(
+    () => linhasCsv && mapeamento ? interpretarLinhas(linhasCsv, mapeamento, correcoes) : [],
+    [linhasCsv, mapeamento, correcoes],
+  );
+  const duplicadas = useMemo(() => marcarDuplicatas(dadosLinhas, estado, contaEfetiva), [dadosLinhas, estado, contaEfetiva]);
+  const categoriasAtivas = useMemo(
+    () => new Map(estado.categorias.filter((c) => !c.arquivada).map((c) => [c.id, c])),
+    [estado.categorias],
+  );
+  const corte = dataCorte(estado, contaEfetiva);
+  const linhas: LinhaPrevia[] = useMemo(() => dadosLinhas.map((linha) => {
+    const duplicata = duplicadas.has(linha.indice);
+    const escolha = selecao.get(linha.indice);
+    const selecionada = !linha.erro && escolha !== false && (!duplicata || escolha === chaveLinhaCsv(linha));
+    const manual = categoriasAtivas.get(categoriasEscolhidas.get(linha.indice) ?? '');
+    return {
+      ...linha,
+      duplicata,
+      protegida: Boolean(!linha.erro && linha.data && corte && linha.data <= corte && (!duplicata || selecionada)),
+      selecionada,
+      categoriaId: linha.erro ? undefined : (manual?.tipo === linha.tipo ? manual.id : sugerirCategoria(estado, linha.descricao, linha.tipo)),
+      tags: linha.erro ? [] : sugerirTags(estado, linha.descricao, linha.tipo),
+    };
+  }), [dadosLinhas, duplicadas, estado, corte, selecao, categoriasAtivas, categoriasEscolhidas]);
+
+  const selecionarLinha = (linha: LinhaPrevia, selecionada: boolean) => {
+    setSelecao((atual) => {
+      const nova = new Map(atual);
+      const duplicataConfirmada = selecionada && linha.duplicata ? chaveLinhaCsv(linha) : undefined;
+      if (!selecionada) nova.set(linha.indice, false);
+      else if (duplicataConfirmada !== undefined) nova.set(linha.indice, duplicataConfirmada);
+      else nova.delete(linha.indice);
+      return nova;
     });
-  }, [linhasCsv, mapeamento, estado, contaEfetiva, selecao, categoriasEscolhidas]);
+  };
+
+  const alterarCorrecao = (linha: LinhaPrevia, correcao?: CorrecaoCsv) => {
+    if (!mapeamento) return;
+    const { indice, originais } = linha;
+    const revisada = interpretarLinhaCsv(indice, originais, mapeamento.formatoData, correcao);
+    setCorrecoes((atuais) => {
+      const novas = new Map(atuais);
+      if (correcao) novas.set(indice, correcao);
+      else novas.delete(indice);
+      return novas;
+    });
+    if (typeof selecao.get(indice) === 'string' && chaveLinhaCsv(revisada) !== chaveLinhaCsv(linha)) {
+      setSelecao((atual) => {
+        const nova = new Map(atual);
+        nova.delete(indice);
+        return nova;
+      });
+    }
+    const manual = categoriasEscolhidas.get(indice);
+    if (manual && !revisada.erro && categoriasAtivas.get(manual)?.tipo !== revisada.tipo) {
+      setCategoriasEscolhidas((atuais) => {
+        const novas = new Map(atuais);
+        novas.delete(indice);
+        return novas;
+      });
+    }
+    setAvisoMapeamento(false);
+    setErro(null);
+  };
+
+  const chavePrevia = JSON.stringify([revisaoArquivo, mapeamento]);
 
   const aImportar = linhas.filter((l) => l.selecionada);
   const comErro = linhas.filter((l) => l.erro).length;
@@ -169,7 +250,7 @@ export function ImportarCsvPage() {
         ) : (
           <Cartao titulo="1. Escolha o arquivo e a conta">
             <div className="importar-escolha">
-              <CampoSelect label="Conta de destino" value={contaEfetiva} onChange={(e) => setContaId(e.target.value)}>
+              <CampoSelect label="Conta de destino" value={contaEfetiva} onChange={(e) => trocarConta(e.target.value)}>
                 {contasAtivas.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nome}
@@ -184,7 +265,7 @@ export function ImportarCsvPage() {
         {linhasCsv && mapeamento ? (
           <>
             <Cartao titulo="2. Mapeie as colunas">
-              <CsvMapeamento colunas={linhasCsv[0].map((c, i) => (mapeamento.temCabecalho ? c : `${i + 1}`))} mapeamento={mapeamento} onChange={setMapeamento} />
+              <CsvMapeamento colunas={linhasCsv[0].map((c, i) => (mapeamento.temCabecalho ? c : `${i + 1}`))} mapeamento={mapeamento} onChange={trocarMapeamento} />
             </Cartao>
             <Cartao
               titulo="3. Revise e confirme"
@@ -194,18 +275,23 @@ export function ImportarCsvPage() {
                 </span>
               }
             >
+              {avisoMapeamento ? <Alerta tipo="aviso">O mapeamento mudou e as correções da prévia foram descartadas.</Alerta> : null}
               {linhas.length === 0 ? (
                 <p className="importar-vazio">Nenhuma linha de dados no arquivo.</p>
               ) : (
                 <CsvPrevia
+                  key={chavePrevia}
                   linhas={linhas}
                   categorias={estado.categorias}
-                  onSelecionar={(i, v) => setSelecao((s) => ({ ...s, [i]: v }))}
-                  onCategoria={(i, c) => setCategoriasEscolhidas((s) => ({ ...s, [i]: c }))}
+                  formatoData={mapeamento.formatoData}
+                  onSelecionar={selecionarLinha}
+                  onCategoria={(i, c) => setCategoriasEscolhidas((atuais) => new Map(atuais).set(i, c))}
+                  onCorrigir={alterarCorrecao}
                 />
               )}
               <AcoesImportacaoExtrato
-                key={JSON.stringify([revisaoArquivo, contaEfetiva, mapeamento])}
+                key={JSON.stringify([chavePrevia, contaEfetiva])}
+                revisaoLinhas={correcoes}
                 className="importar-acoes"
                 contaId={contaEfetiva}
                 linhas={linhas}
