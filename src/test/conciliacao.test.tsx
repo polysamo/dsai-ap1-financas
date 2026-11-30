@@ -42,9 +42,9 @@ function base(extra: Partial<AppState> = {}): AppState {
   return construirEstado({ contas: [cc, cartao], transacoes: [t1, t2, t3], ...extra });
 }
 
-/** Rascunho com extrato de 30/09 em R$ 3.850,00 e t1 e t2 marcadas: bate com o conciliado. */
+/** Rascunho de 30/09 com todos os movimentos conferidos e saldo de R$ 3.800,00. */
 function comRascunho(estado: AppState, parcial: Partial<{ data: string; saldoExtrato: number | null; marcadas: string[] }> = {}): AppState {
-  const r = salvarRascunho(estado, 'cc', { data: '2026-09-30', saldoExtrato: 385000, marcadas: ['t1', 't2'], ...parcial });
+  const r = salvarRascunho(estado, 'cc', { data: '2026-09-30', saldoExtrato: 380000, marcadas: ['t1', 't2', 't3'], ...parcial });
   if (!r.ok) throw new Error(r.erro);
   return r.valor;
 }
@@ -109,21 +109,21 @@ describe('critério 10: tela, validação, marcação e resumo', () => {
 
 describe('critério 11: fechamento e ajuste', () => {
   it('só fecha com diferença zero', () => {
-    const r = fecharConciliacao(comRascunho(base(), { saldoExtrato: 380000 }), 'cc');
+    const r = fecharConciliacao(comRascunho(base(), { saldoExtrato: 385000 }), 'cc');
     expect(r.ok).toBe(false);
     const ok = aplicar(fecharConciliacao(comRascunho(base()), 'cc'));
     expect(historicoConta(ok, 'cc')).toHaveLength(1);
-    expect(historicoConta(ok, 'cc')[0]).toMatchObject({ data: '2026-09-30', saldoExtrato: 385000, ajuste: 0, transacaoIds: ['t1', 't2'] });
+    expect(historicoConta(ok, 'cc')[0]).toMatchObject({ data: '2026-09-30', saldoExtrato: 380000, ajuste: 0, transacaoIds: ['t1', 't2', 't3'] });
     expect(rascunhoDaConta(ok, 'cc').marcadas).toEqual([]);
   });
 
   it('com ajuste cria transação em Outros, conciliada, e o saldo passa a bater com o extrato', () => {
-    const e = aplicar(fecharConciliacao(comRascunho(base(), { saldoExtrato: 390000 }), 'cc', { ajustar: true }));
+    const e = aplicar(fecharConciliacao(comRascunho(base(), { saldoExtrato: 385000 }), 'cc', { ajustar: true }));
     const ajuste = e.transacoes.find((t) => t.descricao === 'Ajuste de conciliação')!;
     expect(ajuste).toMatchObject({ tipo: 'receita', valor: 5000, data: '2026-09-30', categoriaId: 'cat-outros-receita', contaId: 'cc' });
     expect(transacaoBloqueada(e, ajuste.id)).toBe(true);
     expect(historicoConta(e, 'cc')[0].ajuste).toBe(5000);
-    const negativo = aplicar(fecharConciliacao(comRascunho(base(), { saldoExtrato: 380000 }), 'cc', { ajustar: true }));
+    const negativo = aplicar(fecharConciliacao(comRascunho(base(), { saldoExtrato: 375000 }), 'cc', { ajustar: true }));
     expect(negativo.transacoes.find((t) => t.descricao === 'Ajuste de conciliação')).toMatchObject({ tipo: 'despesa', valor: 5000, categoriaId: 'cat-outros-despesa' });
   });
 
@@ -135,14 +135,14 @@ describe('critério 11: fechamento e ajuste', () => {
 
   it('na tela o botão fecha só com diferença zero e o ajuste pede confirmação', async () => {
     const u = userEvent.setup();
-    renderizarApp('/conciliacao', comRascunho(base(), { saldoExtrato: 390000 }));
+    renderizarApp('/conciliacao', comRascunho(base(), { saldoExtrato: 385000 }));
     expect(screen.getByRole('button', { name: 'Fechar conciliação' })).toBeDisabled();
     await u.click(screen.getByRole('button', { name: 'Fechar com ajuste' }));
     const dialogo = screen.getByRole('dialog');
     expect(dialogo).toHaveTextContent('receita de R$ 50,00 na categoria Outros');
     await u.click(within(dialogo).getByRole('button', { name: 'Confirmar ajuste' }));
     expect(lerEstadoSalvo().conciliacoes?.fechadas).toHaveLength(1);
-    expect(saldoConta(lerEstadoSalvo(), 'cc')).toBe(385000 - 5000 + 5000);
+    expect(saldoConta(lerEstadoSalvo(), 'cc')).toBe(385000);
     expect(screen.getByText(/Ajuste: R\$ 50,00/)).toBeInTheDocument();
   });
 
@@ -152,8 +152,8 @@ describe('critério 11: fechamento e ajuste', () => {
     await u.click(screen.getByRole('button', { name: 'Fechar conciliação' }));
     const historico = screen.getByRole('list', { name: 'Histórico' });
     expect(historico).toHaveTextContent('30/09/2026');
-    expect(historico).toHaveTextContent('Saldo do extrato: R$ 3.850,00');
-    expect(historico).toHaveTextContent('2 transações');
+    expect(historico).toHaveTextContent('Saldo do extrato: R$ 3.800,00');
+    expect(historico).toHaveTextContent('3 transações');
     expect(historico).toHaveTextContent('Sem ajuste');
   });
 });
@@ -162,11 +162,11 @@ describe('critério 12: histórico, bloqueio e reabertura', () => {
   it('transacaoBloqueada vale para as conciliadas e some ao reabrir', () => {
     const e = aplicar(fecharConciliacao(comRascunho(base()), 'cc'));
     expect(transacaoBloqueada(e, 't1')).toBe(true);
-    expect(transacaoBloqueada(e, 't3')).toBe(false);
+    expect(transacaoBloqueada(e, 't3')).toBe(true);
     expect(transacaoBloqueada(estadoInicial(), 'x')).toBe(false);
     const r = aplicar(reabrirUltima(e, 'cc'));
     expect(transacaoBloqueada(r, 't1')).toBe(false);
-    expect(rascunhoDaConta(r, 'cc')).toEqual({ data: '2026-09-30', saldoExtrato: 385000, marcadas: ['t1', 't2'] });
+    expect(rascunhoDaConta(r, 'cc')).toEqual({ data: '2026-09-30', saldoExtrato: 380000, marcadas: ['t1', 't2', 't3'] });
   });
 
   it('reabrir apaga o ajuste e lista do mais recente ao mais antigo', () => {
@@ -185,7 +185,8 @@ describe('critério 12: histórico, bloqueio e reabertura', () => {
   });
 
   it('conciliadas deixam de ser elegíveis para nova conciliação', () => {
-    const e = aplicar(fecharConciliacao(comRascunho(base()), 'cc'));
+    const estado = base({ transacoes: [t1, t2, { ...t3, data: '2026-10-10' }] });
+    const e = aplicar(fecharConciliacao(comRascunho(estado, { saldoExtrato: 385000, marcadas: ['t1', 't2'] }), 'cc'));
     const r = calcularConciliacao(e, 'cc', { data: '2026-10-31', saldoExtrato: 380000, marcadas: ['t1', 't3'] });
     expect(r.elegiveis.map((t) => t.id)).toEqual(['t3']);
     expect(r.saldoConciliado).toBe(385000 - 5000);
@@ -288,6 +289,6 @@ describe('critério 14: persistência, migração e navegação', () => {
     const u = userEvent.setup();
     renderizarApp('/conciliacao', comRascunho(base()));
     await u.click(screen.getByRole('button', { name: 'Fechar conciliação' }));
-    expect(lerEstadoSalvo().conciliacoes?.fechadas[0]).toMatchObject({ contaId: 'cc', transacaoIds: ['t1', 't2'] });
+    expect(lerEstadoSalvo().conciliacoes?.fechadas[0]).toMatchObject({ contaId: 'cc', transacaoIds: ['t1', 't2', 't3'] });
   });
 });

@@ -1,6 +1,7 @@
 import { marcarSugestoes, rascunhoVazio, salvarRascunho } from './conciliacao';
 import { efeitoTransacao } from './contas';
 import { chaveDuplicata, type LinhaInterpretada } from './csv';
+import { dataCorte } from './periodosConciliados';
 import { dataValida } from './date';
 import type { SaldoOfx } from './ofx';
 import { falha, type AppState, type Importacao, type Resultado, type Transacao } from './types';
@@ -47,11 +48,13 @@ export function associarLancamentosDoExtrato(estado: AppState, contaId: string, 
     if (id) usos.set(id, (usos.get(id) ?? 0) + 1);
   }
   const jaConciliadas = new Set(estado.conciliacoes?.fechadas.flatMap((c) => c.transacaoIds) ?? []);
+  const corte = dataCorte(estado, contaId);
+  const protegidas = new Set(transacoes.filter((t) => corte && t.data <= corte).map((t) => t.id));
   const ids: string[] = [];
   const ambiguas: number[] = [];
   for (const { indice, id } of correspondencias) {
     if (!id || usos.get(id) !== 1) ambiguas.push(indice);
-    else if (!jaConciliadas.has(id)) ids.push(id);
+    else if (!jaConciliadas.has(id) && !protegidas.has(id)) ids.push(id);
   }
   return { ids, ambiguas };
 }

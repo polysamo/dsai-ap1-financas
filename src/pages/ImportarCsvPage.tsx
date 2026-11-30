@@ -20,6 +20,7 @@ import {
   validarArquivo,
 } from '../domain/csv';
 import { hojeISO } from '../domain/date';
+import { dataCorte } from '../domain/periodosConciliados';
 import { falha, type AppState, type MapeamentoCsv } from '../domain/types';
 import { lerArquivoBuffer } from '../lib/download';
 import { useEstado, useStore } from '../state/store';
@@ -95,11 +96,13 @@ export function ImportarCsvPage() {
     if (!linhasCsv || !mapeamento) return [];
     const interpretadas = interpretarLinhas(linhasCsv, mapeamento);
     const duplicadas = marcarDuplicatas(interpretadas, estado, contaEfetiva);
+    const corte = dataCorte(estado, contaEfetiva);
     return interpretadas.map((l) => {
       const duplicata = duplicadas.has(l.indice);
       return {
         ...l,
         duplicata,
+        protegida: Boolean(!l.erro && l.data && corte && l.data <= corte && (!duplicata || selecao[l.indice])),
         selecionada: l.erro ? false : (selecao[l.indice] ?? !duplicata),
         categoriaId: l.erro ? undefined : (categoriasEscolhidas[l.indice] ?? sugerirCategoria(estado, l.descricao, l.tipo)),
         tags: l.erro ? [] : sugerirTags(estado, l.descricao, l.tipo),

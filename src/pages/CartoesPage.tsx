@@ -183,7 +183,10 @@ export function CartoesPage() {
                       <Botao
                         variante="secundario"
                         aria-label={`Excluir pagamento de ${formatarData(p.data)}`}
-                        onClick={() => setErro(store.aplicar((s) => excluirPagamento(s, p.id)).ok ? null : 'Não foi possível excluir o pagamento.')}
+                        onClick={() => {
+                          const r = store.aplicar((s) => excluirPagamento(s, p.id));
+                          setErro(r.ok ? null : r.erro);
+                        }}
                       >
                         Excluir
                       </Botao>

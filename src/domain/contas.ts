@@ -1,5 +1,6 @@
 import type { Transferencia } from './transferencias';
 import { novoId, proximoTempo } from './id';
+import { bloqueioPeriodo } from './periodosConciliados';
 import { falha, ok, type AppState, type CartaoConfig, type Centavos, type Conta, type Resultado, type TipoConta, type Transacao } from './types';
 
 export const TIPOS_CONTA: TipoConta[] = ['corrente', 'poupanca', 'dinheiro', 'investimento', 'cartao'];
@@ -68,6 +69,10 @@ export function criarConta(estado: AppState, dados: DadosConta): Resultado<AppSt
 export function editarConta(estado: AppState, id: string, dados: DadosConta): Resultado<AppState> {
   const atual = estado.contas.find((c) => c.id === id);
   if (!atual) return falha('Conta não encontrada.');
+  if (atual.saldoInicial !== dados.saldoInicial || (atual.tipo !== 'cartao' && dados.tipo === 'cartao')) {
+    const bloqueio = bloqueioPeriodo(estado, id);
+    if (bloqueio) return falha(bloqueio);
+  }
   const nome = atual.arquivada ? ok(dados.nome.trim()) : validarNomeConta(estado.contas, dados.nome, id);
   if (!nome.ok) return nome;
   if (!nome.valor || nome.valor.length > NOME_MAX) return falha('Nome inválido.', 'nome');
@@ -95,6 +100,8 @@ export function contaTemTransacoes(estado: AppState, id: string): boolean {
 /** Só contas sem transações, pagamentos ou transferências podem ser excluídas; as demais devem ser arquivadas. */
 export function excluirConta(estado: AppState, id: string): Resultado<AppState> {
   if (!estado.contas.some((c) => c.id === id)) return falha('Conta não encontrada.');
+  const bloqueio = bloqueioPeriodo(estado, id);
+  if (bloqueio) return falha(bloqueio);
   if (contaTemTransacoes(estado, id)) return falha('Esta conta tem transações e não pode ser excluída. Arquive-a.');
   return ok({ ...estado, contas: estado.contas.filter((c) => c.id !== id) });
 }
@@ -122,6 +129,15 @@ export function saldoConta(estado: DadosDeSaldo, contaId: string): Centavos {
 }
 
 type DadosDeSaldo = Pick<AppState, 'contas' | 'transacoes'> & Partial<Pick<AppState, 'pagamentosFatura'>> & { transferencias?: Transferencia[] };
+
+export function saldoContaAte(estado: DadosDeSaldo, contaId: string, data: string): Centavos {
+  return saldoConta({
+    contas: estado.contas,
+    transacoes: estado.transacoes.filter((t) => t.data <= data),
+    pagamentosFatura: estado.pagamentosFatura?.filter((p) => p.data <= data),
+    transferencias: estado.transferencias?.filter((t) => t.data <= data),
+  }, contaId);
+}
 
 export function saldosPorConta(estado: DadosDeSaldo): Map<string, Centavos> {
   const saldos = new Map<string, Centavos>(estado.contas.map((c) => [c.id, c.saldoInicial]));

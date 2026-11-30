@@ -1,4 +1,5 @@
 import './ImportarOfxPage.css';
+import { dataCorte } from '../domain/periodosConciliados';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AcoesImportacaoExtrato } from '../components/AcoesImportacaoExtrato';
@@ -87,11 +88,13 @@ export function ImportarOfxPage() {
   const linhas: LinhaPreviaOfx[] = useMemo(() => {
     if (!extrato) return [];
     const duplicadas = marcarDuplicatasOfx(extrato.transacoes, estado, contaEfetiva);
+    const corte = dataCorte(estado, contaEfetiva);
     return extrato.transacoes.map((l) => {
       const duplicata = duplicadas.get(l.indice);
       return {
         ...l,
         duplicata,
+        protegida: Boolean(!l.erro && l.data && corte && l.data <= corte && (!duplicata || selecao[l.indice])),
         selecionada: l.erro ? false : (selecao[l.indice] ?? !duplicata),
         categoriaId: l.erro ? undefined : (categoriasEscolhidas[l.indice] ?? sugerirCategoria(estado, l.descricao, l.tipo)),
       };

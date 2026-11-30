@@ -39,6 +39,46 @@ async function carregarQfx(usuario: ReturnType<typeof userEvent.setup>, extratos
   await screen.findByRole('list', { name: 'Prévia da importação OFX' });
 }
 
+it.each([
+  { formato: 'CSV', rota: '/importar', rotulo: 'linha 3' },
+  { formato: 'QFX', rota: '/importar-ofx', rotulo: 'lançamento 2' },
+])('recusa o lote de $formato na importação avulsa e integrada até desmarcar a linha protegida', async ({ formato, rota, rotulo }) => {
+  const usuario = userEvent.setup();
+  const protegida = despesa('padaria', { fitid: 'PAD1' });
+  const fechamento = { id: 'legado', contaId: conta.id, data: '2026-11-02', saldoExtrato: 9000, transacaoIds: [], ajuste: 0, criadaEm: 1 };
+  const { store } = renderizarApp(rota, construirEstado({
+    contas: [conta], transacoes: [protegida], conciliacoes: { fechadas: [fechamento], rascunhos: {} },
+  }));
+  if (formato === 'CSV') {
+    await carregarCsv(usuario, '02/11/2026;Padaria;-10,00\n02/11/2026;Nova retroativa;-1,00\n03/11/2026;Nova elegível;-2,00');
+  } else {
+    const linhas = linhaOfx('20261102', 'PAD1', 'Padaria', '-10.00')
+      + linhaOfx('20261102', 'RET1', 'Nova retroativa', '-1.00')
+      + linhaOfx('20261103', 'NOV1', 'Nova elegível', '-2.00');
+    await carregarQfx(usuario, extratoOfx('banco', linhas, '88.00'));
+  }
+  const retroativa = screen.getByRole('checkbox', { name: `Importar ${rotulo}` });
+  expect(within(retroativa.closest('li')!).getByText('Período protegido')).toBeVisible();
+
+  const antes = store.getSnapshot();
+  for (const botao of [screen.getByRole('button', { name: 'Importar 2 transações' }), importarEConciliar()]) {
+    await usuario.click(botao);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Banco: período protegido até 02\/11\/2026/);
+    expect(retroativa).toBeChecked();
+    expect(store.getSnapshot()).toBe(antes);
+    expect(lerEstadoSalvo().importacoes).toEqual([]);
+  }
+
+  await usuario.click(retroativa);
+  await usuario.click(importarEConciliar());
+  expect(conciliar('Nova elegível')).toBeChecked();
+  expect(screen.queryByRole('checkbox', { name: /Conciliar Padaria|Conciliar Nova retroativa/ })).not.toBeInTheDocument();
+  const salvo = lerEstadoSalvo();
+  expect(salvo.transacoes.map((t) => t.descricao)).toEqual(['Padaria', 'Nova elegível']);
+  expect(rascunhoDaConta(salvo, conta.id).marcadas).toEqual(salvo.importacoes[0].transacaoIds);
+  expect(historicoConta(salvo, conta.id)).toEqual([fechamento]);
+});
+
 it('leva o CSV à conta escolhida com os lançamentos importados e o par exato marcados, e só fecha após confirmação', async () => {
   const usuario = userEvent.setup();
   const { unmount } = renderizarApp('/importar', construirEstado({ contas: [outra, conta], transacoes: [despesa('padaria'), despesa('em-outra-conta', { contaId: outra.id })] }));
@@ -169,7 +209,7 @@ it('impede desfazer um lote fechado e limpa apenas as marcações do lote depois
   await usuario.click(screen.getByRole('button', { name: 'Fechar conciliação' }));
   await usuario.click(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Importar OFX' }));
   await usuario.click(screen.getByRole('button', { name: 'Desfazer importação' }));
-  expect(screen.getByText(/Reabra a conciliação que contém lançamentos/)).toBeVisible();
+  expect(screen.getByText(/Banco: período protegido até 05\/11\/2026/)).toBeVisible();
   expect(lerEstadoSalvo().transacoes).toHaveLength(2);
 
   await usuario.click(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Conciliação' }));

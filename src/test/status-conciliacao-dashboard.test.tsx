@@ -105,7 +105,7 @@ describe('status da conciliação no Dashboard', () => {
     expect(banco.queryByText(DADOS_DO_EXTRATO)).not.toBeInTheDocument();
   });
 
-  it('reconstrói o saldo incluindo o dia do extrato e mantém o valor histórico após registrar uma despesa retroativa', async () => {
+  it('reconstrói o saldo até o dia do extrato e preserva o valor histórico ao recusar uma despesa retroativa', async () => {
     const usuario = userEvent.setup();
     const banco = conta('banco', 'Banco');
     const outra = conta('outra', 'Outra');
@@ -118,12 +118,14 @@ describe('status da conciliação no Dashboard', () => {
         transferencia('saída', banco.id, outra.id, CORTE, 500),
       ],
       pagamentosFatura: [pagamento(banco.id, CORTE, 2200)],
-      conciliacoes: { fechadas: [fechamento(banco.id, { saldoExtrato: 12050 })], rascunhos: {} },
+      conciliacoes: { fechadas: [fechamento(banco.id, { saldoExtrato: 12050 }), fechamento(outra.id, { saldoExtrato: 9000 })], rascunhos: {} },
     }));
 
     expect(linha(banco.nome).getByText(CONFERE)).toBeVisible();
     expect(linha(banco.nome).queryByText(DIVERGENCIA)).not.toBeInTheDocument();
     expect(linha(banco.nome).getByText(SEM_PENDENTES)).toBeVisible();
+    expect(linha(outra.nome).getByText(DIVERGENCIA)).toBeVisible();
+    const estadoAntes = localStorage.getItem(CHAVE_ESTADO);
 
     await usuario.click(screen.getByRole('link', { name: 'Nova transação' }));
     await usuario.click(screen.getByRole('button', { name: 'Nova transação' }));
@@ -134,14 +136,17 @@ describe('status da conciliação no Dashboard', () => {
     await usuario.type(formulario.getByLabelText('Valor'), '10,00');
     await usuario.type(formulario.getByLabelText('Descrição'), 'Despesa retroativa');
     await usuario.click(formulario.getByRole('button', { name: 'Adicionar transação' }));
-    expect(screen.queryByRole('form', { name: 'Nova transação' })).not.toBeInTheDocument();
+    expect(formulario.getByRole('alert')).toHaveTextContent('Banco: período protegido até 30/09/2026');
+    expect(localStorage.getItem(CHAVE_ESTADO)).toBe(estadoAntes);
     await usuario.click(linkDashboard());
 
     expect(linha(banco.nome).getByText('30/09/2026')).toBeVisible();
     expect(linha(banco.nome).getByText('R$ 120,50')).toBeVisible();
-    expect(linha(banco.nome).getByText(DIVERGENCIA)).toBeVisible();
-    expect(linha(banco.nome).queryByText(CONFERE)).not.toBeInTheDocument();
+    expect(linha(banco.nome).getByText(CONFERE)).toBeVisible();
+    expect(linha(banco.nome).queryByText(DIVERGENCIA)).not.toBeInTheDocument();
     expect(linha(banco.nome).getByText(SEM_PENDENTES)).toBeVisible();
+    expect(linha(outra.nome).getByText('R$ 90,00')).toBeVisible();
+    expect(linha(outra.nome).getByText(DIVERGENCIA)).toBeVisible();
   });
 
   it('sinaliza cada tipo de movimento posterior por conta e ignora previsões e transações já fechadas', () => {

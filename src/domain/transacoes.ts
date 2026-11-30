@@ -1,5 +1,6 @@
 import { filhasDe, paiEfetivo, validarPai } from './subcategorias';
 import { efeitoTransacao } from './contas';
+import { bloqueioEdicaoTransacao, bloqueioPeriodo } from './periodosConciliados';
 import { dataValida } from './date';
 import { novoId, proximoTempo } from './id';
 import { normalizarTag, validarTags } from './tags';
@@ -50,6 +51,10 @@ export function validarTransacao(estado: AppState, dados: DadosTransacao, existe
   if (descricao.length > DESCRICAO_MAX) return falha(`A descrição deve ter no máximo ${DESCRICAO_MAX} caracteres.`, 'descricao');
   const tags = validarTags(dados.tags);
   if (!tags.ok) return tags;
+  const bloqueio = existente
+    ? bloqueioEdicaoTransacao(estado, existente, dados)
+    : bloqueioPeriodo(estado, dados.contaId, dados.data);
+  if (bloqueio) return falha(bloqueio);
   return ok({ ...dados, descricao, tags: tags.valor });
 }
 
@@ -69,7 +74,10 @@ export function editarTransacao(estado: AppState, id: string, dados: DadosTransa
 }
 
 export function excluirTransacao(estado: AppState, id: string): Resultado<AppState> {
-  if (!estado.transacoes.some((t) => t.id === id)) return falha('Transação não encontrada.');
+  const atual = estado.transacoes.find((t) => t.id === id);
+  if (!atual) return falha('Transação não encontrada.');
+  const bloqueio = bloqueioPeriodo(estado, atual.contaId, atual.data);
+  if (bloqueio) return falha(bloqueio);
   return ok({ ...estado, transacoes: estado.transacoes.filter((t) => t.id !== id) });
 }
 

@@ -1,6 +1,7 @@
 import { ID_OUTROS_DESPESA, ID_OUTROS_RECEITA } from '../data/categoriasPadrao';
 import { efeitoTransacao } from './contas';
 import { dataValida } from './date';
+import { bloqueioPeriodo } from './periodosConciliados';
 import { novoId, proximoTempo } from './id';
 import { primeiraRegra } from './regras';
 import { parseValor } from './money';
@@ -297,9 +298,14 @@ export function desfazerImportacao(estado: AppState, importacaoId: string): Resu
   if (!importacao) return falha('Importação não encontrada.');
   const ids = new Set(importacao.transacaoIds);
   const conciliacoes = estado.conciliacoes;
-  if (conciliacoes?.fechadas.some((c) => c.transacaoIds.some((id) => ids.has(id)))) {
-    return falha('Reabra a conciliação que contém lançamentos desta importação antes de desfazê-la.');
+  for (const t of estado.transacoes) {
+    if (!ids.has(t.id)) continue;
+    const bloqueio = bloqueioPeriodo(estado, t.contaId, t.data);
+    if (bloqueio) return falha(bloqueio);
   }
+  const fechamento = conciliacoes?.fechadas.find((c) => c.transacaoIds.some((id) => ids.has(id)));
+  const bloqueioLegado = fechamento && bloqueioPeriodo(estado, fechamento.contaId);
+  if (bloqueioLegado) return falha(bloqueioLegado);
   const rascunhos = conciliacoes && Object.fromEntries(
     Object.entries(conciliacoes.rascunhos).map(([contaId, rascunho]) => [
       contaId, { ...rascunho, marcadas: rascunho.marcadas.filter((id) => !ids.has(id)) },

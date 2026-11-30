@@ -72,6 +72,12 @@ export class Store {
   private passo(p: Passo | null, vazio: string): Resultado<string> {
     if (this.snap.problema) return falha('Os dados salvos não foram carregados; resolva isso antes de continuar.');
     if (!p) return falha(vazio);
+    // Os passos são cronológicos. Impedir a travessia mantém as mudanças financeiras do passo no mesmo período aberto.
+    const fechadas = this.snap.estado.conciliacoes?.fechadas ?? [];
+    const anteriores = p.estado.conciliacoes?.fechadas ?? [];
+    if (fechadas.length !== anteriores.length || fechadas.some((fechamento, i) => fechamento.id !== anteriores[i].id)) {
+      return falha('O histórico não pode atravessar o fechamento ou a reabertura de uma conciliação. Faça a correção pela tela Conciliação.');
+    }
     const r = this.gravar(p.estado, p.historico);
     return r.ok ? ok(p.descricao) : r;
   }
