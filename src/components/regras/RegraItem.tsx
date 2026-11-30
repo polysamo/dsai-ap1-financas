@@ -1,4 +1,4 @@
-import { MODOS_PADRAO } from '../../domain/regras';
+import { mensagemDivididasPuladas, MODOS_PADRAO, type planejarAplicacaoRegra } from '../../domain/regras';
 import { formatarTags } from '../../domain/tags';
 import type { RegraCategoria } from '../../domain/types';
 import { Botao } from '../ui';
@@ -9,8 +9,7 @@ interface Props {
   posicao: number;
   total: number;
   categoriaNome: string;
-  /** Quantas transações existentes a regra atingiria no escopo atual. */
-  atingidas: number;
+  previa: ReturnType<typeof planejarAplicacaoRegra>;
   onSubir: () => void;
   onDescer: () => void;
   onAlternar: () => void;
@@ -19,7 +18,8 @@ interface Props {
   onAplicar: () => void;
 }
 
-export function RegraItem({ regra, posicao, total, categoriaNome, atingidas, onSubir, onDescer, onAlternar, onEditar, onExcluir, onAplicar }: Props) {
+export function RegraItem({ regra, posicao, total, categoriaNome, previa, onSubir, onDescer, onAlternar, onEditar, onExcluir, onAplicar }: Props) {
+  const atingidas = previa.atingidas.length;
   const rotulo = `regra ${posicao}: ${regra.padrao}`;
   const modo = MODOS_PADRAO.find((m) => m.valor === regra.modo)?.rotulo ?? regra.modo;
   return (
@@ -37,6 +37,7 @@ export function RegraItem({ regra, posicao, total, categoriaNome, atingidas, onS
           </p>
           <p className="regras-item-previa" data-testid={`previa-regra-${posicao}`}>
             {!regra.ativa ? 'Regra inativa: não atinge transações.' : `Atingiria ${atingidas} ${atingidas === 1 ? 'transação existente' : 'transações existentes'}.`}
+            {mensagemDivididasPuladas(previa.puladas)}
           </p>
         </div>
         <div className="regras-item-acoes">

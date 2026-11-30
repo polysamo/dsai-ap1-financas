@@ -1,3 +1,4 @@
+import { partesPorCategoria } from './categoriasDaTransacao';
 import { mesDe, nomeMesCurto } from './date';
 import { numeroCsv, percentualCsv } from './exportacao';
 import { definirLimite, estadoDoConsumo, type EstadoOrcamento } from './orcamento';
@@ -77,9 +78,11 @@ function gastosDoAno(transacoes: Transacao[], ano: number): Map<string, Map<Mes,
     if (t.tipo !== 'despesa') continue;
     const mes = mesDe(t.data);
     if (!mes.startsWith(`${ano}-`)) continue;
-    const porMes = porCategoria.get(t.categoriaId) ?? new Map<Mes, Centavos>();
-    porMes.set(mes, (porMes.get(mes) ?? 0) + t.valor);
-    porCategoria.set(t.categoriaId, porMes);
+    for (const { categoriaId, valor } of partesPorCategoria(t)) {
+      const porMes = porCategoria.get(categoriaId) ?? new Map<Mes, Centavos>();
+      porMes.set(mes, (porMes.get(mes) ?? 0) + valor);
+      porCategoria.set(categoriaId, porMes);
+    }
   }
   return porCategoria;
 }

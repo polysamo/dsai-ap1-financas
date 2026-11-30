@@ -12,7 +12,8 @@ import {
   editarRegra,
   excluirRegra,
   moverRegra,
-  transacoesAtingidas,
+  mensagemDivididasPuladas,
+  planejarAplicacaoRegra,
   type EscopoAplicacao,
 } from '../domain/regras';
 import type { RegraCategoria, Resultado } from '../domain/types';
@@ -33,6 +34,8 @@ export function RegrasPage() {
 
   const nomeCategoria = new Map(estado.categorias.map((c) => [c.id, c.nome]));
 
+  const previa = aplicando ? planejarAplicacaoRegra(estado, aplicando, escopo) : null;
+
   /** Aplica a operação e mostra o erro, se houver. */
   const executar = (operacao: Parameters<typeof store.aplicar>[0]): Resultado<void> => {
     const r = store.aplicar(operacao);
@@ -42,13 +45,14 @@ export function RegrasPage() {
 
   const aplicarExistentes = (regra: RegraCategoria) => {
     let alteradas = 0;
+    let puladas = 0;
     const r = store.aplicar((s) => {
       const a = aplicarRegra(s, regra.id, escopo);
       if (!a.ok) return a;
-      alteradas = a.valor.alteradas;
+      ({ alteradas, puladas } = a.valor);
       return { ok: true, valor: a.valor.estado };
     });
-    setMensagem(r.ok ? { tipo: 'sucesso', texto: `${alteradas} ${alteradas === 1 ? 'transação atualizada' : 'transações atualizadas'}.` } : { tipo: 'erro', texto: r.erro });
+    setMensagem(r.ok ? { tipo: 'sucesso', texto: `${alteradas} ${alteradas === 1 ? 'transação atualizada' : 'transações atualizadas'}.${mensagemDivididasPuladas(puladas)}` } : { tipo: 'erro', texto: r.erro });
     setAplicando(null);
   };
 
@@ -112,7 +116,7 @@ export function RegrasPage() {
                     posicao={i + 1}
                     total={estado.regras.length}
                     categoriaNome={nomeCategoria.get(r.categoriaId) ?? 'Categoria removida'}
-                    atingidas={transacoesAtingidas(estado, r, escopo).length}
+                    previa={planejarAplicacaoRegra(estado, r, escopo)}
                     onSubir={() => executar((s) => moverRegra(s, r.id, -1))}
                     onDescer={() => executar((s) => moverRegra(s, r.id, 1))}
                     onAlternar={() => executar((s) => alternarRegra(s, r.id, !r.ativa))}
@@ -127,10 +131,10 @@ export function RegrasPage() {
         )}
       </div>
 
-      {aplicando ? (
+      {aplicando && previa ? (
         <ConfirmDialog
           titulo="Aplicar regra às transações existentes?"
-          mensagem={`${transacoesAtingidas(estado, aplicando, escopo).length} transações (${escopo === 'outros' ? 'somente as que estão em Outros' : 'de todas as categorias'}) terão a categoria trocada para ${nomeCategoria.get(aplicando.categoriaId) ?? ''}${aplicando.tags.length > 0 ? ' e receberão as tags da regra' : ''}. Esta ação não pode ser desfeita.`}
+          mensagem={`${previa.atingidas.length} transações (${escopo === 'outros' ? 'somente as que estão em Outros' : 'de todas as categorias'}) terão a categoria trocada para ${nomeCategoria.get(aplicando.categoriaId) ?? ''}${aplicando.tags.length > 0 ? ' e receberão as tags da regra' : ''}. Esta ação não pode ser desfeita.${mensagemDivididasPuladas(previa.puladas)}`}
           rotuloConfirmar="Aplicar"
           onCancelar={() => setAplicando(null)}
           onConfirmar={() => aplicarExistentes(aplicando)}

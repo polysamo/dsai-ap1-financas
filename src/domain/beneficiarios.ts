@@ -1,3 +1,4 @@
+import { partesPorCategoria } from './categoriasDaTransacao';
 import { diasEntre, mesDe, somarMeses } from './date';
 import { percentualDecimal } from './relatorios';
 import { normalizarTexto } from './transacoes';
@@ -67,8 +68,10 @@ function intervaloMedio(datas: DataISO[]): number | null {
 function categoriaMaisFrequente(transacoes: Transacao[]): string {
   const contagem = new Map<string, { n: number; valor: Centavos }>();
   for (const t of transacoes) {
-    const c = contagem.get(t.categoriaId) ?? { n: 0, valor: 0 };
-    contagem.set(t.categoriaId, { n: c.n + 1, valor: c.valor + t.valor });
+    for (const { categoriaId, valor } of partesPorCategoria(t)) {
+      const c = contagem.get(categoriaId) ?? { n: 0, valor: 0 };
+      contagem.set(categoriaId, { n: c.n + 1, valor: c.valor + valor });
+    }
   }
   return [...contagem.entries()].sort((a, b) => b[1].n - a[1].n || b[1].valor - a[1].valor)[0][0];
 }
