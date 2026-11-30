@@ -4,12 +4,13 @@ import { GraficoDespesasPorCategoria, GraficoReceitasDespesas } from '../compone
 import { LancamentoRapido } from '../components/LancamentoRapido';
 import { ProjecaoCard } from '../components/ProjecaoCard';
 import { RecorrenciasPanel } from '../components/RecorrenciasPanel';
+import { AvisoBackup, RestaurarBackup } from '../components/dashboard/BackupDashboard';
 import { BarraEdicao, CartoesOcultos, ControlesCartao } from '../components/dashboard/EdicaoDashboard';
 import { StatusConciliacaoCard } from '../components/dashboard/StatusConciliacaoCard';
 import { usePreferenciasDashboard } from '../components/dashboard/usePreferenciasDashboard';
 import { Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
 import { KpiCard, MonthPicker } from '../components/novos';
-import { Badge, Button } from '../ds';
+import { Badge, Button, Dropdown } from '../ds';
 import { saldoTotal } from '../domain/contas';
 import { formatarData, hojeISO, mesDe, mesValido, nomeMes } from '../domain/date';
 import { formatarMoeda, percentual } from '../domain/money';
@@ -175,6 +176,14 @@ export function DashboardPage() {
               Personalizar
             </Button>
             <Link to="/transacoes" className="dashboard__link dashboard__link--primario">Nova transação</Link>
+            <Dropdown
+              gatilho={<>Importar extrato <span aria-hidden="true">▾</span></>}
+              rotulo="Formato do extrato"
+              itens={[
+                { rotulo: 'CSV', aoSelecionar: () => navigate('/importar') },
+                { rotulo: 'OFX/QFX', aoSelecionar: () => navigate('/importar-ofx') },
+              ]}
+            />
           </div>
         }
       >
@@ -189,17 +198,22 @@ export function DashboardPage() {
           <EstadoVazio
             titulo="Bem-vindo! Comece criando uma conta"
             acao={
-              <ol className="dashboard__passos" aria-label="Primeiros passos">
-                <li><span>1. Criar conta</span> <Link to="/contas" className="dashboard__link dashboard__link--primario">Criar conta</Link></li>
-                <li><span>2. Registrar transação</span> <Link to="/transacoes" className="dashboard__link dashboard__link--secundario">Registrar transação</Link></li>
-                <li><span>3. Definir orçamento</span> <Link to="/orcamento" className="dashboard__link dashboard__link--secundario">Definir orçamento</Link></li>
-                <li><Link to="/configuracoes" className="dashboard__link dashboard__link--secundario">Carregar dados de exemplo</Link></li>
-              </ol>
+              <div className="dashboard__primeiros-passos">
+                <ol className="dashboard__passos" aria-label="Primeiros passos">
+                  <li><span>1. Criar conta</span> <Link to="/contas" className="dashboard__link dashboard__link--primario">Criar conta</Link></li>
+                  <li><span>2. Registrar transação</span> <Link to="/transacoes" className="dashboard__link dashboard__link--secundario">Registrar transação</Link></li>
+                  <li><span>3. Definir orçamento</span> <Link to="/orcamento" className="dashboard__link dashboard__link--secundario">Definir orçamento</Link></li>
+                  <li><Link to="/configuracoes" className="dashboard__link dashboard__link--secundario">Carregar dados de exemplo</Link></li>
+                </ol>
+                <RestaurarBackup />
+              </div>
             }
           >
             Cadastre suas contas, registre receitas e despesas e acompanhe orçamento, metas e projeção aqui.
           </EstadoVazio>
         ) : null}
+
+        <AvisoBackup />
 
         {!semContas ? <LancamentoRapido /> : null}
 
