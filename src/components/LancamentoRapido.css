@@ -6,6 +6,7 @@
   border: 1px solid var(--cor-borda);
   border-radius: var(--raio);
   background: var(--cor-superficie);
+  overflow-wrap: anywhere;
 }
 .rapido__rotulo { font-size: var(--texto-sm); font-weight: 600; color: var(--cor-texto-suave); }
 .rapido__linha { display: flex; gap: var(--esp-2); }

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { GraficoDespesasPorCategoria, GraficoReceitasDespesas } from '../components/Graficos';
+import { LancamentoRapido } from '../components/LancamentoRapido';
 import { ProjecaoCard } from '../components/ProjecaoCard';
 import { RecorrenciasPanel } from '../components/RecorrenciasPanel';
 import { BarraEdicao, CartoesOcultos, ControlesCartao } from '../components/dashboard/EdicaoDashboard';
@@ -199,6 +200,8 @@ export function DashboardPage() {
             Cadastre suas contas, registre receitas e despesas e acompanhe orçamento, metas e projeção aqui.
           </EstadoVazio>
         ) : null}
+
+        {!semContas ? <LancamentoRapido /> : null}
 
         <div className="dashboard__mes">
           <MonthPicker mes={mes} onChange={irPara} />
