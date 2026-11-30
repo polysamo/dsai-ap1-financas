@@ -1,6 +1,7 @@
 import { dataValida, diasEntre, hojeISO } from '../domain/date';
 import type { AppState } from '../domain/types';
 import { exportarJson, PREFIXO } from '../storage/storage';
+import { criptografarBackup } from './backupCriptografado';
 import { baixarArquivo } from './download';
 
 /** Data do último backup completo gerado neste navegador, fora do estado financeiro. */
@@ -51,5 +52,17 @@ export function backupDesatualizado(ultimo: string | null, hoje: string = hojeIS
 /** Baixa o mesmo JSON de "Exportar dados" e registra a data; `false` se não conseguir registrar. */
 export function gerarBackup(estado: AppState, data: string = hojeISO(), armazenamento: Storage = localStorage): boolean {
   baixarArquivo(`financas-${data}.json`, exportarJson(estado));
+  return registrarBackup(data, armazenamento);
+}
+
+/** Baixa o backup protegido por senha e registra a data; `false` se não conseguir registrar. */
+export async function gerarBackupProtegido(
+  estado: AppState,
+  senha: string,
+  data: string = hojeISO(),
+  armazenamento: Storage = localStorage,
+): Promise<boolean> {
+  const conteudo = await criptografarBackup(exportarJson(estado), senha);
+  baixarArquivo(`financas-${data}-protegido.json`, conteudo);
   return registrarBackup(data, armazenamento);
 }

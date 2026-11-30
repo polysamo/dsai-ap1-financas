@@ -173,7 +173,7 @@ describe('backup: restauração nos primeiros passos', () => {
     expect(screen.getByText('Bem-vindo! Comece criando uma conta')).toBeInTheDocument();
 
     const destaque = screen.getByRole('region', { name: 'Trocou de computador?' });
-    expect(within(destaque).getByText(/arquivo JSON exportado no outro computador/)).toBeInTheDocument();
+    expect(within(destaque).getByText(/backup exportado no outro computador/)).toBeInTheDocument();
     await usuario.upload(within(destaque).getByLabelText('Arquivo de backup para restaurar'), arquivoBackup());
 
     const dialogo = await screen.findByRole('dialog');
