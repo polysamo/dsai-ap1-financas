@@ -14,3 +14,16 @@
 @media (max-width: 480px) { .orcamento-mes-nome { margin-left: 0; width: 100%; } }
 
 .orcamento-totais { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--esp-3); }
+
+.orcamento-controles-mensais { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--esp-3); }
+.orcamento-remanejamento { flex: 0 0 100%; min-width: 0; }
+.orcamento-remanejamento-form { display: grid; gap: var(--esp-4); }
+.orcamento-remanejamento-campos,
+.orcamento-remanejamento-previa { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--esp-3); }
+.orcamento-remanejamento-campos > *, .orcamento-remanejamento-previa > * { min-width: 0; }
+.orcamento-remanejamento-acoes { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--esp-2); }
+.orcamento-remanejamento-resumo { padding: var(--esp-3); border: 1px solid var(--cor-borda); border-radius: var(--raio-pequeno); overflow-wrap: anywhere; }
+.orcamento-remanejamento-resumo h3 { margin: 0; font-size: var(--texto-base); }
+.orcamento-remanejamento-resumo dl { display: grid; gap: var(--esp-2); margin: var(--esp-2) 0; }
+.orcamento-remanejamento-resumo dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--esp-2); }
+.orcamento-remanejamento-resumo dd { margin: 0; font-weight: 600; }

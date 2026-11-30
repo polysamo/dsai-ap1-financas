@@ -4,6 +4,8 @@ import { FluxoPage } from './pages/FluxoPage';
 import { FalhaCarregamento } from './components/FalhaCarregamento';
 import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
+import { FechamentoPage } from './pages/FechamentoPage';
+import { RevisarCategoriasPage } from './pages/RevisarCategoriasPage';
 import { AssinaturasPage } from './pages/AssinaturasPage';
 import { CalculadorasPage } from './pages/CalculadorasPage';
 import { SaudePage } from './pages/SaudePage';
@@ -41,6 +43,7 @@ import { RelatoriosPage } from './pages/RelatoriosPage';
 import { RegrasPage } from './pages/RegrasPage';
 import { TransacoesPage } from './pages/TransacoesPage';
 import { TransferenciasPage } from './pages/TransferenciasPage';
+import { RevisarTransferenciasPage } from './pages/RevisarTransferenciasPage';
 import { PatrimonioPage } from './pages/PatrimonioPage';
 import { useSnapshot } from './state/store';
 import { ArmazenamentoPersistenteProvider } from './state/armazenamentoPersistente';
@@ -60,11 +63,14 @@ export function AppRoutes() {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<DashboardPage />} />
+          <Route path="/fechamento" element={<FechamentoPage />} />
+          <Route path="/revisar-categorias" element={<RevisarCategoriasPage />} />
           <Route path="/transacoes" element={<TransacoesPage />} />
           <Route path="/contas" element={<ContasPage />} />
           <Route path="/conciliacao" element={<ConciliacaoPage />} />
           <Route path="/cartoes" element={<CartoesPage />} />
           <Route path="/transferencias" element={<TransferenciasPage />} />
+          <Route path="/revisar-transferencias" element={<RevisarTransferenciasPage />} />
           <Route path="/assinaturas" element={<AssinaturasPage />} />
           <Route path="/calendario" element={<CalendarioPage />} />
           <Route path="/fluxo" element={<FluxoPage />} />

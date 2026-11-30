@@ -1,19 +1,19 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Alerta, Botao, Cartao } from './ui';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ExportarBackupComSenha } from './ExportarBackupComSenha';
+import { ImportarBackup } from './ImportarBackup';
 import { ProtecaoArmazenamento } from './ProtecaoArmazenamento';
 import './SecaoDados.css';
 import { gerarExemplo } from '../data/exemplo';
 import { formatarData, hojeISO } from '../domain/date';
-import type { AppState } from '../domain/types';
 import { gerarBackup } from '../lib/backup';
-import { lerArquivoTexto } from '../lib/download';
-import { importarJson } from '../storage/storage';
+import { criptografiaDisponivel } from '../lib/backupCriptografado';
 import { useBackupAutomatico, useUltimoBackup } from '../state/backupContext';
 import { usePreferencias } from '../state/preferencias';
 import { useEstado, useStore } from '../state/store';
 
-type Acao = { tipo: 'importar'; estado: AppState } | { tipo: 'apagar' } | { tipo: 'exemplo' } | null;
+type Acao = { tipo: 'apagar' } | { tipo: 'exemplo' } | null;
 type Mensagem = { tipo: 'erro' | 'sucesso'; texto: string } | null;
 
 const ESTADOS_BACKUP = {
@@ -38,9 +38,9 @@ export function SecaoDados() {
   const [operandoBackup, setOperandoBackup] = useState(false);
   const [acao, setAcao] = useState<Acao>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
-  const entradaArquivo = useRef<HTMLInputElement>(null);
   const temDados = estado.contas.length > 0 || estado.transacoes.length > 0;
   const ultimoBackup = useUltimoBackup();
+  const criptografia = criptografiaDisponivel();
 
   const exportar = () => {
     const data = hojeISO();
@@ -50,19 +50,6 @@ export function SecaoDados() {
         ? { tipo: 'sucesso', texto: 'Arquivo de exportação gerado.' }
         : { tipo: 'erro', texto: 'Arquivo de exportação gerado, mas não foi possível registrar a data do backup.' },
     );
-  };
-
-  const escolherArquivo = async (arquivo: File | undefined) => {
-    if (!arquivo) return;
-    setMensagem(null);
-    try {
-      const r = importarJson(await lerArquivoTexto(arquivo));
-      if (!r.ok) setMensagem({ tipo: 'erro', texto: r.erro });
-      else setAcao({ tipo: 'importar', estado: r.valor });
-    } catch (e) {
-      setMensagem({ tipo: 'erro', texto: e instanceof Error ? e.message : 'Falha ao ler o arquivo.' });
-    }
-    if (entradaArquivo.current) entradaArquivo.current.value = '';
   };
 
   const operarBackup = async (operar: () => Promise<unknown>) => {
@@ -86,13 +73,8 @@ export function SecaoDados() {
         ? { tipo: 'erro', texto: 'Os dados foram apagados, mas houve uma falha ao limpar a configuração de backup.' }
         : { tipo: 'sucesso', texto: 'Todos os dados foram apagados.' });
     } else {
-      const novo = acao.tipo === 'importar' ? acao.estado : gerarExemplo(hojeISO());
-      const r = store.substituir(novo);
-      setMensagem(
-        r.ok
-          ? { tipo: 'sucesso', texto: acao.tipo === 'importar' ? 'Dados importados.' : 'Dados de exemplo carregados.' }
-          : { tipo: 'erro', texto: r.erro },
-      );
+      const r = store.substituir(gerarExemplo(hojeISO()));
+      setMensagem(r.ok ? { tipo: 'sucesso', texto: 'Dados de exemplo carregados.' } : { tipo: 'erro', texto: r.erro });
     }
   };
 
@@ -105,23 +87,38 @@ export function SecaoDados() {
         {mensagem ? <Alerta tipo={mensagem.tipo}>{mensagem.texto}</Alerta> : null}
         <Cartao titulo="Backup">
           <p className="dados-texto">
-            Exporte um arquivo JSON para guardar uma cópia ou importá-la em outro computador.
+            Seus dados ficam apenas neste navegador. Exporte um arquivo JSON para guardar uma cópia, proteja-o com uma senha ou use o backup automático em pasta.
           </p>
           <p className="dados-backup-data">
             {ultimoBackup ? `Último backup: ${formatarData(ultimoBackup)}` : 'Nenhum backup gerado.'}
           </p>
+          {!criptografia ? <p className="dados-texto">A criptografia do backup não está disponível neste navegador.</p> : null}
           <div className="linha">
             <Botao onClick={exportar}>Exportar dados</Botao>
-            <Botao variante="secundario" onClick={() => entradaArquivo.current?.click()}>
-              Importar dados
-            </Botao>
-            <input
-              ref={entradaArquivo}
-              type="file"
-              accept="application/json,.json"
-              aria-label="Arquivo de dados para importar"
-              className="sr-somente"
-              onChange={(e) => void escolherArquivo(e.target.files?.[0])}
+            <ExportarBackupComSenha
+              estado={estado}
+              onInicio={() => setMensagem(null)}
+              onSucesso={() => setMensagem({ tipo: 'sucesso', texto: 'Backup protegido gerado.' })}
+              onErro={(texto) => setMensagem({ tipo: 'erro', texto })}
+            />
+            <ImportarBackup
+              modo="testar"
+              rotulo="Testar backup"
+              rotuloArquivo="Arquivo de backup para testar"
+              tituloPrevia="Teste do backup"
+              onInicio={() => setMensagem(null)}
+              onErro={(texto) => setMensagem({ tipo: 'erro', texto })}
+            />
+            <ImportarBackup
+              rotulo="Restaurar backup"
+              rotuloArquivo="Arquivo de dados para importar"
+              tituloConfirmacao="Restaurar backup?"
+              mensagemConfirmacao="O conteúdo atual será substituído pelo do arquivo. Confira a comparação antes de restaurar. Isso não pode ser desfeito."
+              rotuloConfirmar="Restaurar dados"
+              onSubstituir={(novo) => store.substituir(novo)}
+              onInicio={() => setMensagem(null)}
+              onErro={(texto) => setMensagem({ tipo: 'erro', texto })}
+              onSucesso={() => setMensagem({ tipo: 'sucesso', texto: 'Dados restaurados.' })}
             />
           </div>
           <div className="dados-backup pilha pilha--p">
@@ -177,16 +174,6 @@ export function SecaoDados() {
         </Cartao>
       </div>
 
-      {acao?.tipo === 'importar' ? (
-        <ConfirmDialog
-          titulo="Importar dados?"
-          mensagem="O conteúdo atual será substituído pelo do arquivo. Isso não pode ser desfeito."
-          rotuloConfirmar="Substituir e importar"
-          perigo
-          onCancelar={() => setAcao(null)}
-          onConfirmar={() => void confirmar()}
-        />
-      ) : null}
       {acao?.tipo === 'exemplo' ? (
         <ConfirmDialog
           titulo="Carregar dados de exemplo?"

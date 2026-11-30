@@ -32,7 +32,10 @@
 .layout-grupo__seta--aberta { transform: rotate(180deg); }
 .layout-grupo__itens { display: flex; flex-direction: column; gap: 2px; }
 .layout-grupo__separador { display: block; height: 1px; margin: var(--esp-1) var(--esp-2); background: var(--cor-borda); }
+.layout-nav__vazio { margin: var(--esp-2) var(--esp-3); font-size: var(--texto-sm); color: var(--cor-texto-mudo); }
+.layout-sidebar--recolhida .layout-nav__vazio { margin-inline: 0; text-align: center; font-size: var(--texto-xs); }
 .layout-rodape { display: flex; flex-direction: column; gap: 2px; width: 100%; padding-top: var(--esp-2); border-top: 1px solid var(--cor-borda); }
+.layout-personalizar { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .layout-link { position: relative; display: block; border-radius: var(--raio-pequeno); padding: var(--esp-2) var(--esp-3); font-size: var(--texto-sm); color: var(--cor-texto-suave); text-decoration: none; }
 .layout-sidebar--recolhida .layout-link { padding: var(--esp-2) 0; text-align: center; font-size: var(--texto-xs); font-weight: var(--peso-semibold); }
 .layout-link:hover { background: var(--cor-superficie-alt); color: var(--cor-texto); }

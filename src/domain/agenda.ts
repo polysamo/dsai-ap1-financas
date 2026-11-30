@@ -114,20 +114,20 @@ export function marcarComoPago(estado: AppState, id: string, dados: DadosBaixa):
   });
 }
 
-/** Desfaz a baixa: remove a transação criada e volta o lançamento ao estado não pago. */
+/** Reabre o agendamento e remove a transação somente quando ela foi criada na baixa manual. */
 export function reabrirAgendamento(estado: AppState, id: string): Resultado<AppState> {
   const item = estado.agenda.find((a) => a.id === id);
   if (!item) return falha('Lançamento não encontrado.');
   if (!item.pagoEm) return falha('Este lançamento não está pago.');
-  const transacao = estado.transacoes.find((t) => t.id === item.transacaoId);
-  const bloqueio = transacao && bloqueioPeriodo(estado, transacao.contaId, transacao.data);
+  const transacaoCriada = item.baixaPorExtrato ? undefined : estado.transacoes.find((t) => t.id === item.transacaoId);
+  const bloqueio = transacaoCriada && bloqueioPeriodo(estado, transacaoCriada.contaId, transacaoCriada.data);
   if (bloqueio) return falha(bloqueio);
   return ok({
     ...estado,
-    transacoes: estado.transacoes.filter((t) => t.id !== item.transacaoId),
+    transacoes: transacaoCriada ? estado.transacoes.filter((t) => t.id !== transacaoCriada.id) : estado.transacoes,
     agenda: estado.agenda.map((a) => {
       if (a.id !== id) return a;
-      const { pagoEm: _pagoEm, transacaoId: _transacaoId, ...resto } = a;
+      const { pagoEm: _pagoEm, transacaoId: _transacaoId, baixaPorExtrato: _baixaPorExtrato, ...resto } = a;
       return resto;
     }),
   });

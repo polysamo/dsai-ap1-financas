@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Drawer, KpiCard } from '../components/novos';
 import { CategoriasPanel } from '../components/CategoriasPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -43,10 +43,11 @@ function filtrosPadrao(): FiltrosTransacoes {
 /** Filtros vindos da URL (`texto`, `de`, `ate`), usados pela busca global; sem nenhum, o mês atual. */
 export function filtrosDaUrl(params: URLSearchParams): FiltrosTransacoes {
   const texto = params.get('texto') ?? '';
+  const contaId = params.get('conta') ?? '';
   const de = params.get('de') ?? '';
   const ate = params.get('ate') ?? '';
-  if (!texto && !dataValida(de) && !dataValida(ate)) return filtrosPadrao();
-  return { ...(texto ? { texto } : {}), ...(dataValida(de) ? { de } : {}), ...(dataValida(ate) ? { ate } : {}) };
+  if (!texto && !contaId && !dataValida(de) && !dataValida(ate)) return filtrosPadrao();
+  return { ...(texto ? { texto } : {}), ...(contaId ? { contaId } : {}), ...(dataValida(de) ? { de } : {}), ...(dataValida(ate) ? { ate } : {}) };
 }
 
 type Aba = 'transacoes' | 'categorias';
@@ -249,7 +250,12 @@ export function TransacoesPage() {
     <div>
       <TituloPagina
         descricao="Receitas e despesas de todas as contas, com busca, filtros, categorias e edição em lote."
-        acoes={aba === 'transacoes' ? <Botao onClick={abrirCriacao}>Nova transação</Botao> : undefined}
+        acoes={aba === 'transacoes' ? (
+          <div className="transacoes__acoes-topo">
+            <Link to="/revisar-categorias" className="transacoes__link-revisar">Revisar categorias importadas</Link>
+            <Botao onClick={abrirCriacao}>Nova transação</Botao>
+          </div>
+        ) : undefined}
       >
         Transações
       </TituloPagina>

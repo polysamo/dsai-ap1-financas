@@ -42,6 +42,7 @@ const NOMES: Partial<Record<keyof AppState, Nome>> = {
   cenariosIndependencia: n('cenário', 'cenários', false),
   metasPatrimonio: n('meta de patrimônio', 'metas de patrimônio', true),
   assinaturasDecisoes: n('assinatura', 'assinaturas', true),
+  modelosLancamento: n('modelo', 'modelos', false),
 };
 
 const NOME_GENERICO = n('item', 'itens', false);

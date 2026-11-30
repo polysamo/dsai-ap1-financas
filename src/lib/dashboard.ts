@@ -16,6 +16,7 @@ export const CARTOES_DASHBOARD = [
   { id: 'projecao', titulo: 'Projeção do saldo' },
   { id: 'recorrencias', titulo: 'Recorrências usadas na projeção' },
   { id: 'status-conciliacao', titulo: 'Status da conciliação' },
+  { id: 'proxima-fatura', titulo: 'Próxima fatura' },
 ] as const;
 
 export type CartaoDashboardId = (typeof CARTOES_DASHBOARD)[number]['id'];

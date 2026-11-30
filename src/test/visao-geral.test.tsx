@@ -124,7 +124,7 @@ describe('visão geral: exportar, importar e apagar (critérios 7 e 8)', () => {
     outro.contas.push({ id: 'z', nome: 'Importada', tipo: 'corrente', saldoInicial: 100, arquivada: false, criadaEm: 1 });
     const arquivo = new File([exportarJson(outro)], 'dados.json', { type: 'application/json' });
     await usuario.upload(screen.getByLabelText('Arquivo de dados para importar'), arquivo);
-    await usuario.click(await screen.findByRole('button', { name: 'Substituir e importar' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Restaurar dados' }));
     await waitFor(() => expect(store.getSnapshot().estado.contas.map((c) => c.nome)).toEqual(['Importada']));
   });
 

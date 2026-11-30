@@ -9,13 +9,16 @@ import './regras.css';
 interface Props {
   estado: AppState;
   inicial?: RegraCategoria;
+  /** Pré-preenche o formulário, mas mantém os rótulos e a ação de criação. */
+  nova?: boolean;
   onSalvar: (dados: DadosRegra) => Resultado<void>;
   onCancelar: () => void;
 }
 
 type Erros = Partial<Record<'padrao' | 'categoriaId' | 'tags' | 'geral', string>>;
 
-export function RegraForm({ estado, inicial, onSalvar, onCancelar }: Props) {
+export function RegraForm({ estado, inicial, nova = false, onSalvar, onCancelar }: Props) {
+  const edicao = inicial !== undefined && !nova;
   const [padrao, setPadrao] = useState(inicial?.padrao ?? '');
   const [modo, setModo] = useState<ModoPadrao>(inicial?.modo ?? 'contem');
   const [tipo, setTipo] = useState<TipoMovimento>(inicial?.tipo ?? 'despesa');
@@ -36,7 +39,7 @@ export function RegraForm({ estado, inicial, onSalvar, onCancelar }: Props) {
   };
 
   return (
-    <form onSubmit={enviar} noValidate aria-label={inicial ? 'Editar regra' : 'Nova regra'} className="regras-form">
+    <form onSubmit={enviar} noValidate aria-label={edicao ? 'Editar regra' : 'Nova regra'} className="regras-form">
       <CampoSelect label="Condição" value={modo} onChange={(e) => setModo(e.target.value as ModoPadrao)}>
         {MODOS_PADRAO.map((m) => (
           <option key={m.valor} value={m.valor}>
@@ -67,7 +70,7 @@ export function RegraForm({ estado, inicial, onSalvar, onCancelar }: Props) {
         </div>
       ) : null}
       <div className="regras-form-linha regras-form-botoes">
-        <Botao type="submit">{inicial ? 'Salvar regra' : 'Adicionar regra'}</Botao>
+        <Botao type="submit">{edicao ? 'Salvar regra' : 'Adicionar regra'}</Botao>
         <Botao variante="secundario" onClick={onCancelar}>
           Cancelar
         </Botao>

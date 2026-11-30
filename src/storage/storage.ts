@@ -35,6 +35,7 @@ export function estadoInicial(): AppState {
     eventos: [],
     beneficiarios: { nomes: {}, mesclas: {} },
     desafios: [],
+    modelosLancamento: [],
   };
 }
 

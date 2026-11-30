@@ -1,11 +1,13 @@
 import { ID_OUTROS_DESPESA, ID_OUTROS_RECEITA } from '../data/categoriasPadrao';
 import { efeitoTransacao } from './contas';
-import { dataValida } from './date';
+import { dataValida, formatarData } from './date';
 import { bloqueioPeriodo } from './periodosConciliados';
+import { bloqueioVinculoAgenda } from './vinculosAgenda';
 import { novoId, proximoTempo } from './id';
 import { primeiraRegra } from './regras';
-import { parseValor } from './money';
+import { formatarMoeda, parseValor, valorParaCampo } from './money';
 import { comTags, DESCRICAO_MAX, normalizarTexto, validarTransacao } from './transacoes';
+import { chaveOrigem, origensDaConta, transferenciaDaImportacao } from './transferencias';
 import {
   falha,
   ok,
@@ -57,7 +59,11 @@ export function detectarSeparador(texto: string): Separador {
 }
 
 /** Parser de CSV com campos entre aspas, aspas escapadas ("") e quebras de linha dentro de campo. */
-export function parseCsv(texto: string, separador: Separador = detectarSeparador(texto)): string[][] {
+export function parseCsv(
+  texto: string,
+  separador: Separador = detectarSeparador(texto),
+  opcoes?: { exigirAspasFechadas?: boolean },
+): string[][] {
   const linhas: string[][] = [];
   let linha: string[] = [];
   let campo = '';
@@ -94,6 +100,7 @@ export function parseCsv(texto: string, separador: Separador = detectarSeparador
       fecharLinha();
     } else campo += c;
   }
+  if (dentro && opcoes?.exigirAspasFechadas) throw new Error('O arquivo tem um campo com aspas sem fechamento.');
   if (campo !== '' || linha.length > 0 || temConteudo) fecharLinha();
   return linhas;
 }
@@ -134,7 +141,7 @@ const cabecalhoContem = (cab: string, ...termos: string[]) => termos.some((t) =>
 /** Sugere o mapeamento a partir do cabeçalho e dos dados; o usuário pode ajustar. */
 export function adivinharMapeamento(linhas: string[][]): MapeamentoCsv {
   const primeira = linhas[0] ?? [];
-  const colunas = Math.max(...linhas.map((l) => l.length), 0);
+  const colunas = linhas.reduce((total, linha) => Math.max(total, linha.length), 0);
   const achar = (...termos: string[]) => {
     const i = primeira.findIndex((c) => cabecalhoContem(c, ...termos));
     return i >= 0 ? i : null;
@@ -170,62 +177,109 @@ export interface LinhaInterpretada {
   erro?: string;
 }
 
-export function interpretarLinhas(linhas: string[][], m: MapeamentoCsv): LinhaInterpretada[] {
-  const resultado: LinhaInterpretada[] = [];
+export type CorrecaoCsv = Partial<{ data: string; descricao: string; valor: string }>;
+
+type ValorOriginalCsv = { valor: string } | { credito: string; debito: string };
+type CamposOriginaisCsv = { data: string; descricao: string } & ValorOriginalCsv;
+
+export interface LinhaCsv extends LinhaInterpretada {
+  originais: CamposOriginaisCsv;
+  correcao?: CorrecaoCsv;
+  valorParaEdicao: string;
+}
+
+function interpretarValorCsv(campos: ValorOriginalCsv): Resultado<Centavos> {
+  if ('valor' in campos) {
+    if (!campos.valor.trim()) return falha('Valor ausente');
+    const valor = parseValorCsv(campos.valor);
+    if (valor === null) return falha('Valor inválido');
+    return valor === 0 ? falha('Valor zero') : ok(valor);
+  }
+  const debito = campos.debito.trim() ? parseValorCsv(campos.debito) : 0;
+  const credito = campos.credito.trim() ? parseValorCsv(campos.credito) : 0;
+  if (debito === null || credito === null) return falha('Valor inválido');
+  if (debito !== 0 && credito !== 0) return falha('Crédito e débito preenchidos na mesma linha');
+  if (debito === 0 && credito === 0) return falha('Valor ausente');
+  return ok(debito !== 0 ? -Math.abs(debito) : Math.abs(credito));
+}
+
+export function interpretarLinhaCsv(
+  indice: number,
+  originais: CamposOriginaisCsv,
+  formatoData: FormatoData,
+  correcao?: CorrecaoCsv,
+): LinhaCsv {
+  const dataTexto = correcao?.data ?? originais.data;
+  const data = parseData(dataTexto, formatoData);
+  const descricao = (correcao?.descricao ?? originais.descricao).trim().replace(/\s+/g, ' ');
+  const valor = interpretarValorCsv(correcao?.valor === undefined ? originais : { valor: correcao.valor });
+  const erros: string[] = [];
+  if (!data) erros.push(dataTexto.trim() ? 'Data inválida para o formato escolhido' : 'Data ausente');
+  if (correcao?.descricao !== undefined && descricao.length > DESCRICAO_MAX) {
+    erros.push(`A descrição deve ter no máximo ${DESCRICAO_MAX} caracteres`);
+  }
+  if (!valor.ok) erros.push(valor.erro);
+  const valorComSinal = valor.ok ? valor.valor : 0;
+  return {
+    indice,
+    data,
+    descricao: correcao?.descricao === undefined ? descricao.slice(0, DESCRICAO_MAX) : descricao,
+    valor: Math.abs(valorComSinal),
+    tipo: valorComSinal > 0 ? 'receita' : 'despesa',
+    erro: erros.length ? erros.join(' · ') : undefined,
+    originais,
+    correcao,
+    valorParaEdicao: correcao?.valor ?? ('valor' in originais ? originais.valor : valor.ok ? valorParaCampo(valor.valor) : ''),
+  };
+}
+
+export function interpretarLinhas(
+  linhas: string[][],
+  m: MapeamentoCsv,
+  correcoes?: ReadonlyMap<number, CorrecaoCsv>,
+): LinhaCsv[] {
+  const resultado: LinhaCsv[] = [];
   linhas.forEach((celulas, posicao) => {
     if (m.temCabecalho && posicao === 0) return;
-    const celula = (i: number | null) => (i === null ? '' : (celulas[i] ?? '').trim());
-    const dataTexto = celula(m.colData);
-    const data = dataTexto ? parseData(dataTexto, m.formatoData) : null;
-    const descricao = celula(m.colDescricao).replace(/\s+/g, ' ').slice(0, DESCRICAO_MAX);
-    const linha: LinhaInterpretada = { indice: posicao + 1, data, descricao, valor: 0, tipo: 'despesa' };
-
-    let erroValor: string | undefined;
-    if (m.colValor !== null) {
-      const texto = celula(m.colValor);
-      const v = texto === '' ? null : parseValorCsv(texto);
-      if (texto === '') erroValor = 'Valor ausente';
-      else if (v === null) erroValor = 'Valor inválido';
-      else if (v === 0) erroValor = 'Valor zero';
-      else {
-        linha.tipo = v < 0 ? 'despesa' : 'receita';
-        linha.valor = Math.abs(v);
-      }
-    } else {
-      const deb = celula(m.colDebito) === '' ? 0 : parseValorCsv(celula(m.colDebito));
-      const cred = celula(m.colCredito) === '' ? 0 : parseValorCsv(celula(m.colCredito));
-      if (deb === null || cred === null) erroValor = 'Valor inválido';
-      else if (deb !== 0 && cred !== 0) erroValor = 'Crédito e débito preenchidos na mesma linha';
-      else if (deb === 0 && cred === 0) erroValor = 'Valor ausente';
-      else if (deb !== 0) {
-        linha.tipo = 'despesa';
-        linha.valor = Math.abs(deb);
-      } else {
-        linha.tipo = 'receita';
-        linha.valor = Math.abs(cred as number);
-      }
-    }
-
-    if (!dataTexto) linha.erro = 'Data ausente';
-    else if (!data) linha.erro = 'Data inválida para o formato escolhido';
-    else if (erroValor) linha.erro = erroValor;
-    resultado.push(linha);
+    const celula = (i: number | null) => (i === null ? '' : (celulas[i] ?? ''));
+    const campos = { data: celula(m.colData), descricao: celula(m.colDescricao) };
+    const valor = m.colValor === null
+      ? { credito: celula(m.colCredito), debito: celula(m.colDebito) }
+      : { valor: celula(m.colValor) };
+    resultado.push(interpretarLinhaCsv(posicao + 1, { ...campos, ...valor }, m.formatoData, correcoes?.get(posicao + 1)));
   });
   return resultado;
 }
 
 export const chaveDuplicata = (data: string, efeito: Centavos, descricao: string) => `${data}|${efeito}|${normalizarTexto(descricao)}`;
 
+export function chaveLinhaCsv(linha: LinhaInterpretada): string | undefined {
+  if (linha.erro || !linha.data) return undefined;
+  return chaveDuplicata(linha.data, efeitoTransacao(linha), linha.descricao);
+}
+
 /** Mesma conta, mesma data, mesmo valor e mesma descrição normalizada. */
 export function marcarDuplicatas(linhas: LinhaInterpretada[], estado: AppState, contaId: string): Set<number> {
   const existentes = new Set(estado.transacoes.filter((t) => t.contaId === contaId).map((t) => chaveDuplicata(t.data, efeitoTransacao(t), t.descricao)));
+  for (const origem of origensDaConta(estado, contaId)) existentes.add(chaveOrigem(origem));
   const duplicadas = new Set<number>();
+  for (const l of linhas) {
+    const chave = chaveLinhaCsv(l);
+    if (chave !== undefined && existentes.has(chave)) duplicadas.add(l.indice);
+  }
+  return duplicadas;
+}
+
+/** Linhas que já foram convertidas em transferência; não entram nas sugestões de conciliação. */
+export function marcarRepresentadasPorTransferencia(linhas: LinhaInterpretada[], estado: AppState, contaId: string): Set<number> {
+  const chaves = new Set(origensDaConta(estado, contaId).map(chaveOrigem));
+  const representadas = new Set<number>();
   for (const l of linhas) {
     if (l.erro || !l.data) continue;
     const efeito = l.tipo === 'receita' ? l.valor : -l.valor;
-    if (existentes.has(chaveDuplicata(l.data, efeito, l.descricao))) duplicadas.add(l.indice);
+    if (chaves.has(chaveDuplicata(l.data, efeito, l.descricao))) representadas.add(l.indice);
   }
-  return duplicadas;
+  return representadas;
 }
 
 /** Tags da primeira regra ativa que casa com a linha (vazio se nenhuma casar). */
@@ -296,7 +350,17 @@ export function importarTransacoes(
 export function desfazerImportacao(estado: AppState, importacaoId: string): Resultado<AppState> {
   const importacao = estado.importacoes.find((i) => i.id === importacaoId);
   if (!importacao) return falha('Importação não encontrada.');
+  const transferencia = transferenciaDaImportacao(estado, importacaoId);
+  if (transferencia) {
+    const origem = estado.contas.find((conta) => conta.id === transferencia.contaOrigemId)?.nome ?? 'conta removida';
+    const destino = estado.contas.find((conta) => conta.id === transferencia.contaDestinoId)?.nome ?? 'conta removida';
+    return falha(
+      `Esta importação tem lançamentos convertidos na transferência de ${formatarMoeda(transferencia.valor)} em ${formatarData(transferencia.data)} entre ${origem} e ${destino}. Exclua a transferência antes de desfazer o lote.`,
+    );
+  }
   const ids = new Set(importacao.transacaoIds);
+  const vinculo = bloqueioVinculoAgenda(estado, ids);
+  if (vinculo) return falha(vinculo);
   const conciliacoes = estado.conciliacoes;
   for (const t of estado.transacoes) {
     if (!ids.has(t.id)) continue;

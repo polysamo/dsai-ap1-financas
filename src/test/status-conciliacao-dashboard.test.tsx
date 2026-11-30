@@ -260,21 +260,23 @@ describe('status da conciliação no Dashboard', () => {
 
     const cartoes = () => screen.getByRole('group', { name: 'Cartões do dashboard' });
     expect(cartoes().firstElementChild).toHaveAttribute('data-cartao', 'metas');
-    expect(cartoes().lastElementChild).toContainElement(titulo());
+    expect(cartoes().lastElementChild).toHaveAttribute('data-cartao', 'proxima-fatura');
+    expect(titulo().closest('[data-cartao]')).toHaveAttribute('data-cartao', 'status-conciliacao');
     expect(screen.queryByRole('heading', { name: 'Orçamento do mês' })).not.toBeInTheDocument();
 
     await usuario.click(screen.getByRole('button', { name: 'Personalizar' }));
     await usuario.click(screen.getByRole('button', { name: 'Mover Status da conciliação para cima' }));
-    expect(cartoes().lastElementChild).toHaveAttribute('data-cartao', 'recorrencias');
+    expect(cartoes().lastElementChild).toHaveAttribute('data-cartao', 'proxima-fatura');
     await usuario.click(screen.getByRole('button', { name: 'Ocultar Status da conciliação' }));
     expect(screen.queryByRole('heading', { name: TITULO })).not.toBeInTheDocument();
     await usuario.click(screen.getByRole('button', { name: 'Mostrar Status da conciliação' }));
     expect(titulo()).toBeVisible();
-    expect(cartoes().lastElementChild).toHaveAttribute('data-cartao', 'recorrencias');
+    expect(cartoes().lastElementChild).toHaveAttribute('data-cartao', 'proxima-fatura');
 
     await usuario.click(screen.getByRole('button', { name: 'Restaurar padrão' }));
     expect(cartoes().firstElementChild).toHaveAttribute('data-cartao', 'saldo');
-    expect(cartoes().lastElementChild).toContainElement(titulo());
+    expect(cartoes().lastElementChild).toHaveAttribute('data-cartao', 'proxima-fatura');
+    expect(titulo()).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Orçamento do mês' })).toBeVisible();
   });
 });

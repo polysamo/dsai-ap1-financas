@@ -1,0 +1,12 @@
+.voltar-fechamento {
+  display: inline-block;
+  margin-bottom: var(--esp-3);
+  font-size: var(--texto-sm);
+  color: var(--cor-primaria);
+  text-decoration: underline;
+}
+
+.voltar-fechamento:focus-visible {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: 2px;
+}

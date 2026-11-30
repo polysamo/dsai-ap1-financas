@@ -65,7 +65,7 @@ describe('dashboard personalizável na própria tela', () => {
     expect(idsVisiveis()).toHaveLength(TODOS.length);
     expect(cartao('saldo')).toHaveAttribute('draggable', 'true');
     expect(screen.getByRole('button', { name: 'Mover Saldo total atual para cima' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Mover Status da conciliação para baixo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Mover Próxima fatura para baixo' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Ocultar Saldo total atual' })).toBeInTheDocument();
 
     await usuario.click(botao);
@@ -156,6 +156,7 @@ describe('dashboard personalizável na própria tela', () => {
       'metas',
       'projecao',
       'status-conciliacao',
+      'proxima-fatura',
     ]);
     expect(screen.queryByRole('region', { name: 'Cartões ocultos' })).not.toBeInTheDocument();
 
@@ -172,7 +173,7 @@ describe('dashboard personalizável na própria tela', () => {
     renderizarApp('/', estado());
     await entrarEmEdicao(usuario);
 
-    expect(idsVisiveis()[0]).toBe('status-conciliacao');
+    expect(idsVisiveis()[0]).toBe('proxima-fatura');
     const ocultos = screen.getByRole('region', { name: 'Cartões ocultos' });
     expect(within(ocultos).getByText('Saldo total atual')).toBeInTheDocument();
     expect(within(ocultos).getByText('Metas ativas')).toBeInTheDocument();

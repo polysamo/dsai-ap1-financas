@@ -6,6 +6,7 @@ import { ProjecaoCard } from '../components/ProjecaoCard';
 import { RecorrenciasPanel } from '../components/RecorrenciasPanel';
 import { AvisoBackup, RestaurarBackup } from '../components/dashboard/BackupDashboard';
 import { BarraEdicao, CartoesOcultos, ControlesCartao } from '../components/dashboard/EdicaoDashboard';
+import { ProximaFaturaCard } from '../components/dashboard/ProximaFaturaCard';
 import { StatusConciliacaoCard } from '../components/dashboard/StatusConciliacaoCard';
 import { usePreferenciasDashboard } from '../components/dashboard/usePreferenciasDashboard';
 import { Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
@@ -160,6 +161,8 @@ export function DashboardPage() {
         return <RecorrenciasPanel />;
       case 'status-conciliacao':
         return <StatusConciliacaoCard estado={estado} />;
+      case 'proxima-fatura':
+        return <ProximaFaturaCard estado={estado} />;
       default:
         return null;
     }
@@ -171,6 +174,7 @@ export function DashboardPage() {
         descricao="Visão geral do saldo, do mês, do orçamento, das metas e da projeção financeira."
         acoes={
           <div className="dashboard__acoes">
+            <Link to={`/fechamento?mes=${mes}`} className="dashboard__link dashboard__link--secundario">Revisar mês</Link>
             <Button variante={editando ? 'primario' : 'secundario'} aria-pressed={editando} onClick={alternarEdicao}>
               <span className="dashboard__icone-editar" aria-hidden="true">✎</span>{' '}
               Personalizar

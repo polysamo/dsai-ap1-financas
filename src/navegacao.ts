@@ -6,11 +6,14 @@ export interface ItemNavegacao {
 /** Navegação principal, na ordem de exibição. */
 export const itensNavegacao: ItemNavegacao[] = [
   { to: '/', rotulo: 'Dashboard' },
+  { to: '/fechamento', rotulo: 'Fechamento do mês' },
+  { to: '/revisar-categorias', rotulo: 'Revisar categorias importadas' },
   { to: '/transacoes', rotulo: 'Transações' },
   { to: '/contas', rotulo: 'Contas' },
   { to: '/conciliacao', rotulo: 'Conciliação' },
   { to: '/cartoes', rotulo: 'Cartões' },
   { to: '/transferencias', rotulo: 'Transferências' },
+  { to: '/revisar-transferencias', rotulo: 'Revisar transferências importadas' },
   { to: '/assinaturas', rotulo: 'Assinaturas' },
   { to: '/calendario', rotulo: 'Calendário' },
   { to: '/fluxo', rotulo: 'Fluxo de caixa' },
@@ -56,6 +59,33 @@ export const itensRodape: ItemNavegacao[] = [
   { to: '/atalhos', rotulo: 'Atalhos' },
   { to: '/configuracoes', rotulo: 'Configurações' },
 ];
+
+/** Telas que aparecem no menu principal e podem ser mostradas ou ocultadas. */
+export const rotasMenuPrincipal: string[] = gruposNavegacao.flatMap((grupo) => grupo.itens);
+
+/** Telas do dia a dia usadas pelo Modo Essencial. */
+export const rotasEssenciais: readonly string[] = ['/', '/transacoes', '/contas', '/cartoes', '/orcamento', '/metas'];
+
+export const rotasNaoEssenciais: string[] = rotasMenuPrincipal.filter((to) => !rotasEssenciais.includes(to));
+
+export type ModoMenu = 'completo' | 'essencial' | 'personalizado';
+
+/** Estado derivado do conjunto de rotas ocultas: completo, essencial exato ou personalizado. */
+export function modoMenu(ocultos: string[]): ModoMenu {
+  const ocultas = new Set(ocultos.filter((to) => rotasMenuPrincipal.includes(to)));
+  if (ocultas.size === 0) return 'completo';
+  const todasNaoEssenciais = rotasNaoEssenciais.every((to) => ocultas.has(to));
+  const nenhumaEssencial = rotasEssenciais.every((to) => !ocultas.has(to));
+  return todasNaoEssenciais && nenhumaEssencial ? 'essencial' : 'personalizado';
+}
+
+/** Grupos da sidebar já sem os itens ocultos e sem grupos que ficaram vazios. */
+export function gruposVisiveis(ocultos: string[]): GrupoNavegacao[] {
+  const escondidas = new Set(ocultos);
+  return gruposNavegacao
+    .map((grupo) => ({ ...grupo, itens: grupo.itens.filter((to) => !escondidas.has(to)) }))
+    .filter((grupo) => grupo.itens.length > 0);
+}
 
 export const rotuloDe = (to: string) => itensNavegacao.find((i) => i.to === to)?.rotulo ?? to;
 

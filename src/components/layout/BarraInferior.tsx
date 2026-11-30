@@ -1,17 +1,24 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Drawer } from '../../ds/Drawer';
-import { gruposNavegacao, itensRodape, rotuloDe } from '../../navegacao';
+import { gruposVisiveis, itensRodape, rotuloDe } from '../../navegacao';
 import { cx } from '../../ds/cx';
 import './BarraInferior.css';
 
 const classeAba = ({ isActive }: { isActive: boolean }) => cx('layout-aba', isActive && 'layout-aba--ativa');
 const classeLink = ({ isActive }: { isActive: boolean }) => cx('layout-link', isActive && 'layout-link--ativo');
 
-/** Navegação do celular: quatro atalhos, o botão "+" e a gaveta "Mais" com todas as telas. */
-export function BarraInferior({ aoBuscar }: { aoBuscar: () => void }) {
+interface Props {
+  aoBuscar: () => void;
+  aoPersonalizar: () => void;
+  ocultos: string[];
+}
+
+/** Navegação do celular: quatro atalhos, o botão "+" e a gaveta "Mais" com as telas visíveis. */
+export function BarraInferior({ aoBuscar, aoPersonalizar, ocultos }: Props) {
   const [mais, setMais] = useState(false);
   const { pathname } = useLocation();
+  const grupos = gruposVisiveis(ocultos);
   useEffect(() => setMais(false), [pathname]);
   return (
     <>
@@ -43,7 +50,18 @@ export function BarraInferior({ aoBuscar }: { aoBuscar: () => void }) {
         >
           Buscar
         </button>
-        {gruposNavegacao.map((g) => (
+        <button
+          type="button"
+          className="layout-link layout-link--botao"
+          onClick={() => {
+            setMais(false);
+            aoPersonalizar();
+          }}
+        >
+          Personalizar menu
+        </button>
+        {grupos.length === 0 ? <p className="layout-gaveta-grupo__titulo">Nenhum item do menu visível</p> : null}
+        {grupos.map((g) => (
           <nav key={g.titulo} aria-label={g.titulo} className="layout-gaveta-grupo">
             <p className="layout-gaveta-grupo__titulo">{g.titulo}</p>
             {g.itens.map((to) => (

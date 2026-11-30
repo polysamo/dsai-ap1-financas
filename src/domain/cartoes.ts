@@ -2,6 +2,7 @@ import { saldoConta } from './contas';
 import { dataValida, diasNoMes, mesDe, somarMeses } from './date';
 import { novoId, proximoTempo } from './id';
 import { bloqueioPeriodo } from './periodosConciliados';
+import { bloqueioVinculoAgenda } from './vinculosAgenda';
 import { DESCRICAO_MAX } from './transacoes';
 import {
   falha,
@@ -90,6 +91,56 @@ export function resumoFatura(estado: AppState, conta: Conta, mes: Mes, hoje: Dat
   return { transacoes, total, pago, restante, vencimento: vencimentoFatura(conta.cartao, mes), situacao };
 }
 
+/** Mês da fatura em que uma transação cai, considerando o dia de fechamento. */
+export function mesFaturaDaTransacao(config: CartaoConfig, data: DataISO): Mes {
+  const dia = Number(data.slice(8, 10));
+  return dia <= config.diaFechamento ? mesDe(data) : somarMeses(mesDe(data), 1);
+}
+
+export interface FaturaEmAberto {
+  conta: Conta;
+  mes: Mes;
+  resumo: ResumoFatura;
+}
+
+/**
+ * Fatura em aberto de cada cartão: a de menor vencimento com restante maior que zero
+ * entre os ciclos iniciados até o ciclo aberto atual. Ordena pelo vencimento e, no
+ * empate, pelo nome do cartão.
+ */
+export function faturasEmAberto(estado: AppState, hoje: DataISO): FaturaEmAberto[] {
+  const contasPorId = new Map(estado.contas.map((conta) => [conta.id, conta]));
+  const mesesPorConta = new Map<string, Set<Mes>>();
+  for (const transacao of estado.transacoes) {
+    const conta = contasPorId.get(transacao.contaId);
+    if (!conta?.cartao) continue;
+    const meses = mesesPorConta.get(conta.id) ?? new Set<Mes>();
+    meses.add(mesFaturaDaTransacao(conta.cartao, transacao.data));
+    mesesPorConta.set(conta.id, meses);
+  }
+
+  const faturas: FaturaEmAberto[] = [];
+  for (const conta of cartoesAtivos(estado.contas)) {
+    if (!conta.cartao) continue;
+    const limite = mesFaturaAberta(conta.cartao, hoje);
+    const meses = new Set<Mes>(mesesPorConta.get(conta.id) ?? []);
+    meses.add(limite);
+
+    for (const mes of [...meses].filter((item) => item <= limite).sort()) {
+      const resumo = resumoFatura(estado, conta, mes, hoje);
+      if (resumo && resumo.restante > 0) {
+        faturas.push({ conta, mes, resumo });
+        break;
+      }
+    }
+  }
+
+  return faturas.sort((a, b) => {
+    if (a.resumo.vencimento !== b.resumo.vencimento) return a.resumo.vencimento < b.resumo.vencimento ? -1 : 1;
+    return a.conta.nome.localeCompare(b.conta.nome, 'pt-BR', { sensitivity: 'base' });
+  });
+}
+
 export interface LimiteCartao {
   usado: Centavos;
   disponivel: Centavos;
@@ -131,11 +182,30 @@ export function dataDaParcela(primeira: DataISO, indice: number): DataISO {
   return `${mes}-${dia2(dia)}`;
 }
 
-export function criarCompraParcelada(estado: AppState, dados: DadosCompraParcelada): Resultado<AppState> {
-  const conta = estado.contas.find((c) => c.id === dados.contaId);
-  if (!conta || conta.tipo !== 'cartao' || conta.arquivada) return falha('Escolha um cartão ativo.', 'contaId');
-  const descricao = dados.descricao.trim();
-  if (!descricao) return falha('Informe a descrição da compra.', 'descricao');
+type DadosSimulacao = Pick<DadosCompraParcelada, 'contaId' | 'valorTotal' | 'parcelas' | 'data'>;
+
+interface ParcelaPlanejada {
+  numero: number;
+  data: DataISO;
+  valor: Centavos;
+}
+
+export interface FaturaSimulada {
+  mes: Mes;
+  vencimento: DataISO;
+  parcelas: ParcelaPlanejada[];
+  totalLancado: Centavos;
+  acrescimo: Centavos;
+  totalProjetado: Centavos;
+}
+
+export interface SimulacaoCompraParcelada {
+  diaFechamento: number;
+  diaVencimento: number;
+  faturas: FaturaSimulada[];
+}
+
+function planejarParcelas(dados: DadosSimulacao): Resultado<ParcelaPlanejada[]> {
   if (!Number.isInteger(dados.parcelas) || dados.parcelas < PARCELAS_MIN || dados.parcelas > PARCELAS_MAX) {
     return falha(`O número de parcelas deve ficar entre ${PARCELAS_MIN} e ${PARCELAS_MAX}.`, 'parcelas');
   }
@@ -143,25 +213,64 @@ export function criarCompraParcelada(estado: AppState, dados: DadosCompraParcela
     return falha('O valor total deve ser de ao menos 1 centavo por parcela.', 'valorTotal');
   }
   if (!dataValida(dados.data)) return falha('Informe uma data válida.', 'data');
+
+  return ok(dividirParcelas(dados.valorTotal, dados.parcelas).map((valor, indice) => ({
+    numero: indice + 1,
+    data: dataDaParcela(dados.data, indice),
+    valor,
+  })));
+}
+
+export function simularCompraParcelada(estado: AppState, dados: DadosSimulacao): Resultado<SimulacaoCompraParcelada> {
+  const conta = estado.contas.find((c) => c.id === dados.contaId);
+  if (!conta || conta.tipo !== 'cartao' || conta.arquivada) return falha('O cartão selecionado não está mais disponível.');
+  const config = conta.cartao;
+  if (!config) return falha('Configure o ciclo do cartão em Contas para simular a compra.');
+  const plano = planejarParcelas(dados);
+  if (!plano.ok) return plano;
+
+  const faturas = new Map<Mes, FaturaSimulada>();
+  for (const parcela of plano.valor) {
+    const mes = mesFaturaAberta(config, parcela.data);
+    let fatura = faturas.get(mes);
+    if (!fatura) {
+      const totalLancado = totalFatura(transacoesDaFatura(estado, conta, mes));
+      fatura = { mes, vencimento: vencimentoFatura(config, mes), parcelas: [], totalLancado, acrescimo: 0, totalProjetado: totalLancado };
+      faturas.set(mes, fatura);
+    }
+    fatura.parcelas.push(parcela);
+    fatura.acrescimo += parcela.valor;
+    fatura.totalProjetado += parcela.valor;
+  }
+
+  return ok({ diaFechamento: config.diaFechamento, diaVencimento: config.diaVencimento, faturas: [...faturas.values()] });
+}
+
+export function criarCompraParcelada(estado: AppState, dados: DadosCompraParcelada): Resultado<AppState> {
+  const conta = estado.contas.find((c) => c.id === dados.contaId);
+  if (!conta || conta.tipo !== 'cartao' || conta.arquivada) return falha('Escolha um cartão ativo.', 'contaId');
+  const descricao = dados.descricao.trim();
+  if (!descricao) return falha('Informe a descrição da compra.', 'descricao');
+  const plano = planejarParcelas(dados);
+  if (!plano.ok) return plano;
   const categoria = estado.categorias.find((c) => c.id === dados.categoriaId);
   if (!categoria || categoria.tipo !== 'despesa' || categoria.arquivada) return falha('Escolha uma categoria de despesa ativa.', 'categoriaId');
 
   const bloqueio = bloqueioPeriodo(estado, conta.id, dados.data);
   if (bloqueio) return falha(bloqueio);
   const grupoId = novoId();
-  const valores = dividirParcelas(dados.valorTotal, dados.parcelas);
-  const novas: Transacao[] = valores.map((valor, i) => {
-    const sufixo = ` (${i + 1}/${dados.parcelas})`;
+  const novas: Transacao[] = plano.valor.map(({ valor, data, numero }) => {
+    const sufixo = ` (${numero}/${dados.parcelas})`;
     return {
       id: novoId(),
       contaId: conta.id,
       categoriaId: categoria.id,
       tipo: 'despesa',
       valor,
-      data: dataDaParcela(dados.data, i),
+      data,
       descricao: descricao.slice(0, DESCRICAO_MAX - sufixo.length) + sufixo,
       criadaEm: proximoTempo(),
-      parcela: { grupoId, numero: i + 1, total: dados.parcelas },
+      parcela: { grupoId, numero, total: dados.parcelas },
     };
   });
   return ok({ ...estado, transacoes: [...estado.transacoes, ...novas] });
@@ -176,7 +285,7 @@ export function excluirParcela(estado: AppState, transacaoId: string, escopo: Es
   const grupo = alvo.parcela?.grupoId;
   const remover = (t: Transacao) => (escopo === 'todas' && grupo ? t.parcela?.grupoId === grupo : t.id === transacaoId);
   for (const t of estado.transacoes.filter(remover)) {
-    const bloqueio = bloqueioPeriodo(estado, t.contaId, t.data);
+    const bloqueio = bloqueioVinculoAgenda(estado, t.id) ?? bloqueioPeriodo(estado, t.contaId, t.data);
     if (bloqueio) return falha(bloqueio);
   }
   return ok({ ...estado, transacoes: estado.transacoes.filter((t) => !remover(t)) });
