@@ -21,6 +21,7 @@ interface Props {
 
 function situacao(l: LinhaPreviaOfx): { texto: string; classe: string } {
   if (l.erro) return { texto: `Erro: ${l.erro}`, classe: 'ofx-previa__situacao--erro' };
+  if (l.duplicata === 'transferencia') return { texto: 'Já representada por transferência', classe: 'ofx-previa__situacao--duplicata' };
   if (l.protegida) return { texto: 'Período protegido', classe: 'ofx-previa__situacao--duplicata' };
   if (l.duplicata === 'fitid') return { texto: 'Já importada (FITID)', classe: 'ofx-previa__situacao--duplicata' };
   if (l.duplicata === 'dados') return { texto: 'Possível duplicata', classe: 'ofx-previa__situacao--duplicata' };

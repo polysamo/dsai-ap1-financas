@@ -37,6 +37,24 @@
   overflow-wrap: anywhere;
 }
 
+.transf-item-origens {
+  margin-top: var(--esp-2);
+  padding-left: var(--esp-2);
+  border-left: 2px solid var(--cor-borda);
+  font-size: var(--texto-xs);
+  color: var(--cor-texto-mudo);
+}
+
+.transf-item-origens__titulo {
+  font-weight: 600;
+  color: var(--cor-texto-suave);
+}
+
+.transf-item-origens__lista {
+  margin: var(--esp-1) 0 0;
+  padding-left: var(--esp-4);
+}
+
 .transf-item-valor {
   font-weight: 600;
   font-variant-numeric: tabular-nums;

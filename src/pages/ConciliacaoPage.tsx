@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { VoltarFechamento } from '../components/VoltarFechamento';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Alerta, Botao, CampoSelect, CampoTexto, Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
 import {
@@ -38,6 +39,7 @@ export function ConciliacaoPage() {
   return (
     <div className="concil-pagina">
       <TituloPagina>Conciliação</TituloPagina>
+      <VoltarFechamento />
       <p className="concil-intro">Confira uma conta com o extrato do banco: informe a data e o saldo do extrato e marque as transações que já aparecem nele.</p>
       {!conta ? (
         <EstadoVazio

@@ -40,12 +40,13 @@ export function sugerirVinculosExtrato(estado: AppState, contaId: string, linhas
   const jaVinculadas = new Set(estado.agenda.filter((a) => a.pagoEm).map((a) => a.transacaoId));
   const ajustes = new Set(estado.conciliacoes?.fechadas.map((fechamento) => fechamento.ajusteId));
   const duplicatas = marcarDuplicatasOfx(linhas, estado, contaId);
-  const { pares } = associarDuplicatasDoExtrato(estado, contaId, linhas.filter((l) => duplicatas.has(l.indice)));
+  const candidatas = linhas.filter((l) => !l.representadaPorTransferencia && duplicatas.get(l.indice) !== 'transferencia');
+  const { pares } = associarDuplicatasDoExtrato(estado, contaId, candidatas.filter((l) => duplicatas.has(l.indice)));
   const corte = dataCorte(estado, contaId);
   const sugestoes: SugestaoVinculoExtrato[] = [];
   const usos = new Map<string, number>();
 
-  for (const linha of linhas) {
+  for (const linha of candidatas) {
     if (linha.erro || !linha.data || linha.tipoOfx === 'XFER') continue;
     let existente: Transacao | undefined;
     if (duplicatas.has(linha.indice)) {

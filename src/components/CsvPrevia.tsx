@@ -11,6 +11,8 @@ import './CsvPrevia.css';
 
 export interface LinhaPrevia extends LinhaCsv {
   duplicata: boolean;
+  /** Já representada por uma transferência reconhecida. */
+  representadaPorTransferencia?: boolean;
   protegida?: boolean;
   selecionada: boolean;
   categoriaId?: string;
@@ -97,7 +99,13 @@ function CsvPreviaLinha({ linha: l, categorias, formatoData, onSelecionar, onCat
     setEditando(false);
     acoesLinha.current?.querySelector('button')?.focus();
   };
-  const estado = l.erro ? `Erro: ${l.erro}` : l.protegida ? 'Período protegido' : l.duplicata ? 'Possível duplicata' : 'Pronta';
+  const estado = l.erro
+    ? `Erro: ${l.erro}`
+    : l.representadaPorTransferencia
+      ? 'Já representada por transferência'
+      : l.protegida
+        ? 'Período protegido'
+        : l.duplicata ? 'Possível duplicata' : 'Pronta';
   const aviso = l.protegida || l.duplicata;
   const cor = l.erro ? 'csv-previa-estado--erro' : aviso ? 'csv-previa-estado--aviso' : 'csv-previa-estado--pronta';
   const classeLinha = l.erro ? ' csv-previa-linha--erro' : aviso ? ' csv-previa-linha--aviso' : '';
@@ -120,7 +128,9 @@ function CsvPreviaLinha({ linha: l, categorias, formatoData, onSelecionar, onCat
         <p className={`csv-previa-estado ${cor}`} data-testid={`estado-linha-${l.indice}`} aria-live="polite">
           {estado}
         </p>
-        {l.protegida && l.duplicata ? <p className={`csv-previa-estado ${cor}`}>Possível duplicata</p> : null}
+        {l.protegida && (l.duplicata || l.representadaPorTransferencia) ? (
+          <p className={`csv-previa-estado ${cor}`}>{l.representadaPorTransferencia ? 'Período protegido' : 'Possível duplicata'}</p>
+        ) : null}
         {l.tags.length > 0 ? (
           <p className="csv-previa-detalhe" data-testid={`tags-linha-${l.indice}`}>
             Tags: {formatarTags(l.tags)}

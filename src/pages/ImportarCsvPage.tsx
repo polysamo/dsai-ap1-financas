@@ -16,6 +16,7 @@ import {
   interpretarLinhaCsv,
   interpretarLinhas,
   marcarDuplicatas,
+  marcarRepresentadasPorTransferencia,
   parseCsv,
   sugerirCategoria,
   sugerirTags,
@@ -24,6 +25,7 @@ import {
 } from '../domain/csv';
 import { hojeISO } from '../domain/date';
 import { dataCorte } from '../domain/periodosConciliados';
+import { importacaoTemElegiveis } from '../domain/revisaoCategorias';
 import { falha, type AppState, type Importacao, type MapeamentoCsv } from '../domain/types';
 import { lerArquivoBuffer } from '../lib/download';
 import { useEstado, useStore } from '../state/store';
@@ -131,6 +133,7 @@ export function ImportarCsvPage() {
     [linhasCsv, mapeamento, correcoes],
   );
   const duplicadas = useMemo(() => marcarDuplicatas(dadosLinhas, estado, contaEfetiva), [dadosLinhas, estado, contaEfetiva]);
+  const representadas = useMemo(() => marcarRepresentadasPorTransferencia(dadosLinhas, estado, contaEfetiva), [dadosLinhas, estado, contaEfetiva]);
   const categoriasAtivas = useMemo(
     () => new Map(estado.categorias.filter((c) => !c.arquivada).map((c) => [c.id, c])),
     [estado.categorias],
@@ -144,12 +147,13 @@ export function ImportarCsvPage() {
     return {
       ...linha,
       duplicata,
+      representadaPorTransferencia: representadas.has(linha.indice),
       protegida: Boolean(!linha.erro && linha.data && corte && linha.data <= corte && (!duplicata || selecionada)),
       selecionada,
       categoriaId: linha.erro ? undefined : (manual?.tipo === linha.tipo ? manual.id : sugerirCategoria(estado, linha.descricao, linha.tipo)),
       tags: linha.erro ? [] : sugerirTags(estado, linha.descricao, linha.tipo),
     };
-  }), [dadosLinhas, duplicadas, estado, corte, selecao, categoriasAtivas, categoriasEscolhidas]);
+  }), [dadosLinhas, duplicadas, representadas, estado, corte, selecao, categoriasAtivas, categoriasEscolhidas]);
 
   const selecionarLinha = (linha: LinhaPrevia, selecionada: boolean) => {
     setSelecao((atual) => {
@@ -241,6 +245,11 @@ export function ImportarCsvPage() {
               <Botao variante="secundario" onClick={() => desfazer(resumo.importacaoId)}>
                 Desfazer importação
               </Botao>
+              {importacaoTemElegiveis(estado, resumo.importacaoId) ? (
+                <Botao variante="secundario" onClick={() => navigate(`/revisar-categorias?lote=${resumo.importacaoId}`)}>
+                  Revisar categorias importadas
+                </Botao>
+              ) : null}
             </span>
           </Alerta>
         ) : null}
@@ -313,6 +322,11 @@ export function ImportarCsvPage() {
               <Botao variante="secundario" onClick={() => desfazer(ultimaImportacao.id)}>
                 Desfazer importação
               </Botao>
+              {importacaoTemElegiveis(estado, ultimaImportacao.id) ? (
+                <Botao variante="secundario" onClick={() => navigate(`/revisar-categorias?lote=${ultimaImportacao.id}`)}>
+                  Revisar categorias importadas
+                </Botao>
+              ) : null}
             </div>
           </Cartao>
         ) : null}

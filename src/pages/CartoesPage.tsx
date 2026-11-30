@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ConferenciaFaturaCsv } from '../components/ConferenciaFaturaCsv';
 import { CompraParceladaForm } from '../components/CompraParceladaForm';
+import { VoltarFechamento } from '../components/VoltarFechamento';
 import { LimiteCartaoBarra } from '../components/LimiteCartaoBarra';
 import { PagamentoFaturaForm } from '../components/PagamentoFaturaForm';
 import { Alerta, Botao, CampoSelect, CampoTexto, Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
@@ -54,7 +55,18 @@ export function CartoesPage() {
   const contasOrigem = estado.contas.filter((c) => !c.arquivada && c.tipo !== 'cartao');
   const nomeConta = new Map(estado.contas.map((c) => [c.id, c.nome]));
 
-  const navegar = (parcial: Record<string, string>) => setParams({ ...(escolhido ? { cartao: escolhido.id } : {}), mes, ...parcial }, { replace: true });
+  const retorno = params.get('retorno');
+  const mesFechamento = params.get('mesFechamento');
+  const extras = {
+    ...(retorno ? { retorno } : {}),
+    ...(mesFechamento ? { mesFechamento } : {}),
+  };
+  const navegar = (parcial: Record<string, string>) => setParams({
+    ...extras,
+    ...(escolhido ? { cartao: escolhido.id } : {}),
+    mes,
+    ...parcial,
+  }, { replace: true });
 
   const fecharCompra = () => setGaveta(null);
   const gavetaCompra = gaveta && typeof gaveta === 'object' ? (
@@ -68,6 +80,7 @@ export function CartoesPage() {
       <div>
         {gavetaCompra}
         <TituloPagina>Cartões</TituloPagina>
+        <VoltarFechamento />
         <EmptyState
           titulo="Nenhum cartão de crédito"
           descricao="Cartão é um tipo de conta: crie uma conta do tipo cartão de crédito para acompanhar faturas, limite e parcelas."
@@ -99,11 +112,12 @@ export function CartoesPage() {
       >
         Cartões
       </TituloPagina>
+      <VoltarFechamento />
       <div className="cartoes">
         {erro ? <Alerta>{erro}</Alerta> : null}
         <Cartao>
           <div className="cartoes__seletor">
-            <CampoSelect label="Cartão" value={escolhido.id} onChange={(e) => setParams({ cartao: e.target.value })}>
+            <CampoSelect label="Cartão" value={escolhido.id} onChange={(e) => setParams({ ...extras, cartao: e.target.value })}>
               {cartoes.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nome}

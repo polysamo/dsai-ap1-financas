@@ -282,9 +282,9 @@ describe('fluxos de backup em Configurações', () => {
     await usuario.upload(screen.getByLabelText('Arquivo de dados para importar'), new File([conteudo], nome, {
       type: 'application/json',
     }));
-    await screen.findByRole('dialog', { name: 'Importar dados?' });
+    await screen.findByRole('dialog', { name: 'Restaurar backup?' });
     expect(app.store.getSnapshot().estado.contas).toHaveLength(2);
-    await usuario.click(screen.getByRole('button', { name: 'Substituir e importar' }));
+    await usuario.click(screen.getByRole('button', { name: 'Restaurar dados' }));
     expect(app.store.getSnapshot().estado).toEqual(estadoEsperado);
   });
 

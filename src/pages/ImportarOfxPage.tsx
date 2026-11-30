@@ -1,5 +1,6 @@
 import './ImportarOfxPage.css';
 import { dataCorte } from '../domain/periodosConciliados';
+import { importacaoTemElegiveis } from '../domain/revisaoCategorias';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AcoesImportacaoExtrato } from '../components/AcoesImportacaoExtrato';
@@ -152,6 +153,11 @@ export function ImportarOfxPage() {
                 <Botao variante="secundario" onClick={() => desfazer(resumo.importacaoId)}>
                   Desfazer importação
                 </Botao>
+                {importacaoTemElegiveis(estado, resumo.importacaoId) ? (
+                  <Link to={`/revisar-categorias?lote=${resumo.importacaoId}`} className="ofx-pagina__link">
+                    Revisar categorias importadas
+                  </Link>
+                ) : null}
               </span>
             </Alerta>
             {conferencia?.situacao === 'conferido' ? (
@@ -263,6 +269,11 @@ export function ImportarOfxPage() {
               <Botao variante="secundario" onClick={() => desfazer(ultimaImportacao.id)}>
                 Desfazer importação
               </Botao>
+              {importacaoTemElegiveis(estado, ultimaImportacao.id) ? (
+                <Link to={`/revisar-categorias?lote=${ultimaImportacao.id}`} className="ofx-pagina__link">
+                  Revisar categorias importadas
+                </Link>
+              ) : null}
             </div>
           </Cartao>
         ) : null}

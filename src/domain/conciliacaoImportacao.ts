@@ -8,7 +8,9 @@ import { falha, type AppState, type Importacao, type Resultado, type Transacao }
 
 export type LinhaParaConciliar = LinhaInterpretada & {
   selecionada: boolean;
-  duplicata?: boolean | 'fitid' | 'dados';
+  duplicata?: boolean | 'fitid' | 'dados' | 'transferencia';
+  /** Já convertida em transferência; fica fora da associação de conciliação. */
+  representadaPorTransferencia?: boolean;
   fitid?: string;
   tipoOfx?: string;
   categoriaId?: string;
@@ -60,7 +62,10 @@ export function associarDuplicatasDoExtrato(estado: AppState, contaId: string, l
 }
 
 export function associarLancamentosDoExtrato(estado: AppState, contaId: string, linhas: LinhaParaConciliar[]) {
-  const { pares, ambiguas } = associarDuplicatasDoExtrato(estado, contaId, linhas.filter((l) => !l.selecionada && l.duplicata));
+  const candidatas = linhas.filter((l) =>
+    !l.selecionada && l.duplicata && !l.representadaPorTransferencia && l.duplicata !== 'transferencia',
+  );
+  const { pares, ambiguas } = associarDuplicatasDoExtrato(estado, contaId, candidatas);
   const jaConciliadas = new Set(estado.conciliacoes?.fechadas.flatMap((c) => c.transacaoIds) ?? []);
   const corte = dataCorte(estado, contaId);
   const ids = [...pares.values()].filter((t) => !jaConciliadas.has(t.id) && (!corte || t.data > corte)).map((t) => t.id);

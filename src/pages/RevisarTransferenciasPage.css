@@ -1,0 +1,127 @@
+.rev-transf {
+  display: grid;
+  gap: var(--esp-4);
+  min-width: 0;
+}
+
+.rev-transf__voltar {
+  justify-self: start;
+  font-size: var(--texto-sm);
+  color: var(--cor-primaria);
+  text-decoration: underline;
+}
+
+.rev-transf__voltar:focus-visible {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+
+.rev-transf__instrucao,
+.rev-transf__resumo {
+  margin: 0;
+  font-size: var(--texto-sm);
+  color: var(--cor-texto-suave);
+}
+
+.rev-transf__lista,
+.rev-transf__lados {
+  display: grid;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rev-transf__par {
+  display: grid;
+  gap: var(--esp-2);
+  padding: var(--esp-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+}
+
+.rev-transf__par--marcado {
+  border-color: var(--cor-primaria);
+  box-shadow: inset 3px 0 0 var(--cor-primaria);
+}
+
+.rev-transf__cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+}
+
+.rev-transf__marcar {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  font-weight: var(--peso-semibold);
+  cursor: pointer;
+}
+
+.rev-transf__marcar input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--cor-primaria);
+}
+
+.rev-transf__marcar input:disabled {
+  cursor: not-allowed;
+}
+
+.rev-transf__aviso {
+  margin: 0;
+  font-size: var(--texto-xs);
+  color: var(--cor-texto-suave);
+}
+
+.rev-transf__lados {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.rev-transf__lado {
+  display: grid;
+  gap: var(--esp-1);
+  min-width: 0;
+  padding: var(--esp-2);
+  border-radius: var(--raio);
+  background: var(--cor-superficie-2);
+}
+
+.rev-transf__lado-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+  min-width: 0;
+}
+
+.rev-transf__descricao {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rev-transf__detalhe,
+.rev-transf__origem {
+  margin: 0;
+  font-size: var(--texto-xs);
+  color: var(--cor-texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.rev-transf__origem {
+  color: var(--cor-texto-mudo);
+}
+
+.rev-transf__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+  margin-top: var(--esp-3);
+  padding-top: var(--esp-3);
+  border-top: 1px solid var(--cor-borda);
+}

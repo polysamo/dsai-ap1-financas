@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FILTRO_VAZIO, TransferenciasFiltros, type ValoresFiltro } from '../components/transferencias/TransferenciasFiltros';
 import { TransferenciaForm } from '../components/transferencias/TransferenciaForm';
@@ -34,6 +35,11 @@ export function TransferenciasPage() {
   const todas = listaTransferencias(estado);
   const nomes = useMemo(() => new Map(estado.contas.map((c) => [c.id, c.nome])), [estado.contas]);
   const nomeConta = (id: string) => nomes.get(id) ?? 'Conta removida';
+  const datasImportacao = useMemo(() => new Map(estado.importacoes.map((i) => [i.id, i.data])), [estado.importacoes]);
+  const dataImportacao = (id: string) => {
+    const data = datasImportacao.get(id);
+    return data ? formatarData(data) : undefined;
+  };
   const ativas = ordenarContas(estado.contas.filter((c) => !c.arquivada));
 
   const periodo = validarPeriodo(filtro.de || undefined, filtro.ate || undefined);
@@ -69,7 +75,9 @@ export function TransferenciasPage() {
 
   return (
     <div>
-      <TituloPagina>Transferências</TituloPagina>
+      <TituloPagina acoes={<Link to="/revisar-transferencias" className="transf-link-revisar">Revisar transferências importadas</Link>}>
+        Transferências
+      </TituloPagina>
       <div className="transf-pagina">
         {aviso ? <Alerta tipo={aviso.tipo === 'sucesso' ? 'sucesso' : 'erro'}>{aviso.texto}</Alerta> : null}
 
@@ -97,7 +105,13 @@ export function TransferenciasPage() {
           ) : visiveis.length === 0 ? (
             <p className="transf-sem-resultado">Nenhuma transferência encontrada com esses filtros.</p>
           ) : (
-            <TransferenciasLista transferencias={visiveis} nomeConta={nomeConta} onEditar={setEditando} onExcluir={setExcluindo} />
+            <TransferenciasLista
+              transferencias={visiveis}
+              nomeConta={nomeConta}
+              dataImportacao={dataImportacao}
+              onEditar={setEditando}
+              onExcluir={setExcluindo}
+            />
           )}
         </Cartao>
       </div>

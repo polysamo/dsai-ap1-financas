@@ -1,12 +1,13 @@
 import { ID_OUTROS_DESPESA, ID_OUTROS_RECEITA } from '../data/categoriasPadrao';
 import { efeitoTransacao } from './contas';
-import { dataValida } from './date';
+import { dataValida, formatarData } from './date';
 import { bloqueioPeriodo } from './periodosConciliados';
 import { bloqueioVinculoAgenda } from './vinculosAgenda';
 import { novoId, proximoTempo } from './id';
 import { primeiraRegra } from './regras';
-import { parseValor, valorParaCampo } from './money';
+import { formatarMoeda, parseValor, valorParaCampo } from './money';
 import { comTags, DESCRICAO_MAX, normalizarTexto, validarTransacao } from './transacoes';
+import { chaveOrigem, origensDaConta, transferenciaDaImportacao } from './transferencias';
 import {
   falha,
   ok,
@@ -260,12 +261,25 @@ export function chaveLinhaCsv(linha: LinhaInterpretada): string | undefined {
 /** Mesma conta, mesma data, mesmo valor e mesma descrição normalizada. */
 export function marcarDuplicatas(linhas: LinhaInterpretada[], estado: AppState, contaId: string): Set<number> {
   const existentes = new Set(estado.transacoes.filter((t) => t.contaId === contaId).map((t) => chaveDuplicata(t.data, efeitoTransacao(t), t.descricao)));
+  for (const origem of origensDaConta(estado, contaId)) existentes.add(chaveOrigem(origem));
   const duplicadas = new Set<number>();
   for (const l of linhas) {
     const chave = chaveLinhaCsv(l);
     if (chave !== undefined && existentes.has(chave)) duplicadas.add(l.indice);
   }
   return duplicadas;
+}
+
+/** Linhas que já foram convertidas em transferência; não entram nas sugestões de conciliação. */
+export function marcarRepresentadasPorTransferencia(linhas: LinhaInterpretada[], estado: AppState, contaId: string): Set<number> {
+  const chaves = new Set(origensDaConta(estado, contaId).map(chaveOrigem));
+  const representadas = new Set<number>();
+  for (const l of linhas) {
+    if (l.erro || !l.data) continue;
+    const efeito = l.tipo === 'receita' ? l.valor : -l.valor;
+    if (chaves.has(chaveDuplicata(l.data, efeito, l.descricao))) representadas.add(l.indice);
+  }
+  return representadas;
 }
 
 /** Tags da primeira regra ativa que casa com a linha (vazio se nenhuma casar). */
@@ -336,6 +350,14 @@ export function importarTransacoes(
 export function desfazerImportacao(estado: AppState, importacaoId: string): Resultado<AppState> {
   const importacao = estado.importacoes.find((i) => i.id === importacaoId);
   if (!importacao) return falha('Importação não encontrada.');
+  const transferencia = transferenciaDaImportacao(estado, importacaoId);
+  if (transferencia) {
+    const origem = estado.contas.find((conta) => conta.id === transferencia.contaOrigemId)?.nome ?? 'conta removida';
+    const destino = estado.contas.find((conta) => conta.id === transferencia.contaDestinoId)?.nome ?? 'conta removida';
+    return falha(
+      `Esta importação tem lançamentos convertidos na transferência de ${formatarMoeda(transferencia.valor)} em ${formatarData(transferencia.data)} entre ${origem} e ${destino}. Exclua a transferência antes de desfazer o lote.`,
+    );
+  }
   const ids = new Set(importacao.transacaoIds);
   const vinculo = bloqueioVinculoAgenda(estado, ids);
   if (vinculo) return falha(vinculo);
