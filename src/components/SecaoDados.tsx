@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Alerta, Botao, Cartao } from './ui';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ProtecaoArmazenamento } from './ProtecaoArmazenamento';
 import './SecaoDados.css';
 import { gerarExemplo } from '../data/exemplo';
 import { formatarData, hojeISO } from '../domain/date';
@@ -95,6 +96,7 @@ export function SecaoDados() {
             />
           </div>
         </Cartao>
+        <ProtecaoArmazenamento />
         <Cartao titulo="Dados de exemplo">
           <p className="dados-texto">Carrega contas, transações, orçamento, metas e recorrências fictícias para explorar o app.</p>
           <Botao variante="secundario" onClick={() => (temDados ? setAcao({ tipo: 'exemplo' }) : confirmarDireto())}>

@@ -1,3 +1,4 @@
 .dados-titulo { margin: 0 0 var(--esp-3); font-size: var(--texto-xl); font-weight: 600; color: var(--cor-texto); }
 .dados-texto { margin: 0 0 var(--esp-3); font-size: var(--texto-sm); color: var(--cor-texto-suave); }
 .dados-backup-data { margin: 0 0 var(--esp-3); font-size: var(--texto-sm); font-weight: 500; color: var(--cor-texto); }
+.dados-persistencia { margin: 0 0 var(--esp-3); font-size: var(--texto-sm); color: var(--cor-texto); }
