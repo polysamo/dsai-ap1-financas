@@ -1,6 +1,7 @@
 import { saldoConta } from './contas';
-import { marcarDuplicatas } from './csv';
+import { marcarDuplicatas, marcarRepresentadasPorTransferencia } from './csv';
 import { dataValida } from './date';
+import { origensDaConta } from './transferencias';
 import { novoId, proximoTempo } from './id';
 import { comTags, DESCRICAO_MAX, validarTransacao } from './transacoes';
 import { falha, ok, type AppState, type Centavos, type DataISO, type Importacao, type Resultado, type TipoMovimento, type Transacao } from './types';
@@ -181,14 +182,18 @@ export function parseOfx(texto: string): Resultado<ArquivoOfx> {
   return ok({ contas });
 }
 
-export type OrigemDuplicata = 'fitid' | 'dados';
+export type OrigemDuplicata = 'fitid' | 'dados' | 'transferencia';
 
 /** FITID já gravado em transação da conta tem prioridade; senão vale a regra data + valor + descrição do CSV. */
 export function marcarDuplicatasOfx(linhas: LinhaOfx[], estado: AppState, contaId: string): Map<number, OrigemDuplicata> {
   const fitids = new Set(estado.transacoes.filter((t) => t.contaId === contaId && t.fitid).map((t) => t.fitid));
+  const origens = origensDaConta(estado, contaId);
+  const fitidsDeTransferencia = new Set(origens.flatMap((origem) => (origem.fitid ? [origem.fitid] : [])));
   const resultado = new Map<number, OrigemDuplicata>();
   for (const i of marcarDuplicatas(linhas, estado, contaId)) resultado.set(i, 'dados');
   for (const l of linhas) if (!l.erro && l.fitid && fitids.has(l.fitid)) resultado.set(l.indice, 'fitid');
+  for (const i of marcarRepresentadasPorTransferencia(linhas, estado, contaId)) resultado.set(i, 'transferencia');
+  for (const l of linhas) if (!l.erro && l.fitid && fitidsDeTransferencia.has(l.fitid)) resultado.set(l.indice, 'transferencia');
   return resultado;
 }
 

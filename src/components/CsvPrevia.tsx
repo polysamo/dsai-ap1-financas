@@ -8,6 +8,8 @@ import './CsvPrevia.css';
 
 export interface LinhaPrevia extends LinhaInterpretada {
   duplicata: boolean;
+  /** Já representada por uma transferência reconhecida. */
+  representadaPorTransferencia?: boolean;
   protegida?: boolean;
   selecionada: boolean;
   categoriaId?: string;
@@ -26,7 +28,15 @@ export function CsvPrevia({ linhas, categorias, onSelecionar, onCategoria }: Pro
   return (
     <ul className="csv-previa" aria-label="Prévia da importação">
       {linhas.map((l) => {
-        const estado = l.erro ? `Erro: ${l.erro}` : l.protegida ? 'Período protegido' : l.duplicata ? 'Possível duplicata' : 'Pronta';
+        const estado = l.erro
+          ? `Erro: ${l.erro}`
+          : l.representadaPorTransferencia
+            ? 'Já representada por transferência'
+            : l.protegida
+              ? 'Período protegido'
+              : l.duplicata
+                ? 'Possível duplicata'
+                : 'Pronta';
         const cor = l.erro ? 'csv-previa-estado--erro' : l.protegida || l.duplicata ? 'csv-previa-estado--duplicata' : 'csv-previa-estado--pronta';
         const rotulo = `linha ${l.indice}`;
         return (

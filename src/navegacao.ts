@@ -13,6 +13,7 @@ export const itensNavegacao: ItemNavegacao[] = [
   { to: '/conciliacao', rotulo: 'Conciliação' },
   { to: '/cartoes', rotulo: 'Cartões' },
   { to: '/transferencias', rotulo: 'Transferências' },
+  { to: '/revisar-transferencias', rotulo: 'Revisar transferências importadas' },
   { to: '/assinaturas', rotulo: 'Assinaturas' },
   { to: '/calendario', rotulo: 'Calendário' },
   { to: '/fluxo', rotulo: 'Fluxo de caixa' },

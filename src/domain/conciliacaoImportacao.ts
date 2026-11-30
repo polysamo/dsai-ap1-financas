@@ -8,7 +8,9 @@ import { falha, type AppState, type Importacao, type Resultado, type Transacao }
 
 export type LinhaParaConciliar = LinhaInterpretada & {
   selecionada: boolean;
-  duplicata?: boolean | 'fitid' | 'dados';
+  duplicata?: boolean | 'fitid' | 'dados' | 'transferencia';
+  /** Já convertida em transferência; fica fora da associação de conciliação. */
+  representadaPorTransferencia?: boolean;
   fitid?: string;
 };
 
@@ -26,7 +28,13 @@ function agruparTransacoes(transacoes: Transacao[], chave: (t: Transacao) => str
 }
 
 export function associarLancamentosDoExtrato(estado: AppState, contaId: string, linhas: LinhaParaConciliar[]) {
-  const candidatas = linhas.filter((l): l is LinhaParaConciliar & { data: string } => !l.selecionada && Boolean(l.duplicata && !l.erro && l.data));
+  const candidatas = linhas.filter(
+    (l): l is LinhaParaConciliar & { data: string } =>
+      !l.selecionada &&
+      !l.representadaPorTransferencia &&
+      l.duplicata !== 'transferencia' &&
+      Boolean(l.duplicata && !l.erro && l.data),
+  );
   if (candidatas.length === 0) return { ids: [], ambiguas: [] };
   const transacoes = estado.transacoes.filter((t) => t.contaId === contaId);
   const porFitid = agruparTransacoes(transacoes, (t) => t.fitid ?? '');

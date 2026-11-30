@@ -14,6 +14,7 @@ import {
   importarTransacoes,
   interpretarLinhas,
   marcarDuplicatas,
+  marcarRepresentadasPorTransferencia,
   parseCsv,
   sugerirCategoria,
   sugerirTags,
@@ -97,12 +98,14 @@ export function ImportarCsvPage() {
     if (!linhasCsv || !mapeamento) return [];
     const interpretadas = interpretarLinhas(linhasCsv, mapeamento);
     const duplicadas = marcarDuplicatas(interpretadas, estado, contaEfetiva);
+    const representadas = marcarRepresentadasPorTransferencia(interpretadas, estado, contaEfetiva);
     const corte = dataCorte(estado, contaEfetiva);
     return interpretadas.map((l) => {
       const duplicata = duplicadas.has(l.indice);
       return {
         ...l,
         duplicata,
+        representadaPorTransferencia: representadas.has(l.indice),
         protegida: Boolean(!l.erro && l.data && corte && l.data <= corte && (!duplicata || selecao[l.indice])),
         selecionada: l.erro ? false : (selecao[l.indice] ?? !duplicata),
         categoriaId: l.erro ? undefined : (categoriasEscolhidas[l.indice] ?? sugerirCategoria(estado, l.descricao, l.tipo)),

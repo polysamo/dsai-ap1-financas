@@ -43,6 +43,7 @@ import { RelatoriosPage } from './pages/RelatoriosPage';
 import { RegrasPage } from './pages/RegrasPage';
 import { TransacoesPage } from './pages/TransacoesPage';
 import { TransferenciasPage } from './pages/TransferenciasPage';
+import { RevisarTransferenciasPage } from './pages/RevisarTransferenciasPage';
 import { PatrimonioPage } from './pages/PatrimonioPage';
 import { useSnapshot } from './state/store';
 import { ArmazenamentoPersistenteProvider } from './state/armazenamentoPersistente';
@@ -69,6 +70,7 @@ export function AppRoutes() {
           <Route path="/conciliacao" element={<ConciliacaoPage />} />
           <Route path="/cartoes" element={<CartoesPage />} />
           <Route path="/transferencias" element={<TransferenciasPage />} />
+          <Route path="/revisar-transferencias" element={<RevisarTransferenciasPage />} />
           <Route path="/assinaturas" element={<AssinaturasPage />} />
           <Route path="/calendario" element={<CalendarioPage />} />
           <Route path="/fluxo" element={<FluxoPage />} />
