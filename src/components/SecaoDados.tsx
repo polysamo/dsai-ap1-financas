@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
 import { Alerta, Botao, Cartao } from './ui';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ProtecaoArmazenamento } from './ProtecaoArmazenamento';
 import './SecaoDados.css';
 import { gerarExemplo } from '../data/exemplo';
-import { hojeISO } from '../domain/date';
+import { formatarData, hojeISO } from '../domain/date';
 import type { AppState } from '../domain/types';
-import { baixarArquivo, lerArquivoTexto } from '../lib/download';
-import { exportarJson, importarJson } from '../storage/storage';
-import { useBackupAutomatico } from '../state/backupContext';
+import { gerarBackup } from '../lib/backup';
+import { lerArquivoTexto } from '../lib/download';
+import { importarJson } from '../storage/storage';
+import { useBackupAutomatico, useUltimoBackup } from '../state/backupContext';
 import { usePreferencias } from '../state/preferencias';
 import { useEstado, useStore } from '../state/store';
 
@@ -38,10 +40,16 @@ export function SecaoDados() {
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const entradaArquivo = useRef<HTMLInputElement>(null);
   const temDados = estado.contas.length > 0 || estado.transacoes.length > 0;
+  const ultimoBackup = useUltimoBackup();
 
   const exportar = () => {
-    baixarArquivo(`financas-${hojeISO()}.json`, exportarJson(estado));
-    setMensagem({ tipo: 'sucesso', texto: 'Arquivo de exportação gerado.' });
+    const data = hojeISO();
+    const registrou = gerarBackup(estado, data);
+    setMensagem(
+      registrou
+        ? { tipo: 'sucesso', texto: 'Arquivo de exportação gerado.' }
+        : { tipo: 'erro', texto: 'Arquivo de exportação gerado, mas não foi possível registrar a data do backup.' },
+    );
   };
 
   const escolherArquivo = async (arquivo: File | undefined) => {
@@ -99,6 +107,9 @@ export function SecaoDados() {
           <p className="dados-texto">
             Exporte um arquivo JSON para guardar uma cópia ou importá-la em outro computador.
           </p>
+          <p className="dados-backup-data">
+            {ultimoBackup ? `Último backup: ${formatarData(ultimoBackup)}` : 'Nenhum backup gerado.'}
+          </p>
           <div className="linha">
             <Botao onClick={exportar}>Exportar dados</Botao>
             <Botao variante="secundario" onClick={() => entradaArquivo.current?.click()}>
@@ -114,7 +125,7 @@ export function SecaoDados() {
             />
           </div>
           <div className="dados-backup pilha pilha--p">
-            <div role={estadoBackup.situacao === 'falha' ? 'alert' : 'status'}>
+            <div role={estadoBackup.situacao === 'falha' ? 'alert' : 'status'} aria-label="Backup automático">
               <p className="dados-texto">{ESTADOS_BACKUP[estadoBackup.situacao]}</p>
               {estadoBackup.pasta !== null ? <p className="dados-texto">Pasta de backup: <strong>{estadoBackup.pasta}</strong></p> : null}
               {estadoBackup.ultimaCopia !== null ? (
@@ -151,6 +162,7 @@ export function SecaoDados() {
             ) : null}
           </div>
         </Cartao>
+        <ProtecaoArmazenamento />
         <Cartao titulo="Dados de exemplo">
           <p className="dados-texto">Carrega contas, transações, orçamento, metas e recorrências fictícias para explorar o app.</p>
           <Botao variante="secundario" onClick={() => (temDados ? setAcao({ tipo: 'exemplo' }) : confirmarDireto())}>

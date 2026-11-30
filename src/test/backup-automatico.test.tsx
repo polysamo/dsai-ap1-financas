@@ -3,13 +3,18 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SecaoDados } from '../components/SecaoDados';
+import { AvisoBackup } from '../components/dashboard/BackupDashboard';
 import { criarConta } from '../domain/contas';
+import { dataParaISO, hojeISO } from '../domain/date';
+import { ToastProvider } from '../ds/Toast';
+import { CHAVE_BACKUP, lerUltimoBackup } from '../lib/backup';
 import { baixarArquivo } from '../lib/download';
+import { ArmazenamentoPersistenteProvider } from '../state/armazenamentoPersistente';
 import { BackupAutomatico } from '../state/backup';
 import { BackupContext } from '../state/backupContext';
 import { PreferenciasProvider } from '../state/preferencias';
 import { Store, StoreProvider } from '../state/store';
-import { CHAVE_BACKUP, type AmbienteBackup, type PastaBackup } from '../storage/backup';
+import { CHAVE_BACKUP_AUTOMATICO, type AmbienteBackup, type PastaBackup } from '../storage/backup';
 import { CHAVE_ESTADO, exportarJson, importarJson, SCHEMA_ATUAL } from '../storage/storage';
 
 vi.mock('../lib/download', async (importarOriginal) => ({
@@ -101,7 +106,9 @@ function abrirConfiguracoes({ store, backup }: ReturnType<typeof abrir>) {
     <StoreProvider store={store}>
       <BackupContext.Provider value={backup}>
         <PreferenciasProvider>
-          <SecaoDados />
+          <ArmazenamentoPersistenteProvider>
+            <SecaoDados />
+          </ArmazenamentoPersistenteProvider>
         </PreferenciasProvider>
       </BackupContext.Provider>
     </StoreProvider>,
@@ -121,6 +128,53 @@ function adiar<T>() {
 }
 
 describe('gravação automática de backups', () => {
+  it('migra a pasta já autorizada e mantém seu histórico ao registrar um backup manual', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(horaInicial);
+    const navegador = navegadorSimulado();
+    const app = abrir(navegador.ambiente);
+    registrarConta(app.store, 'Banco');
+    await app.backup.escolherPasta();
+    app.parar();
+    const vinculoAnterior = localStorage.getItem(CHAVE_BACKUP_AUTOMATICO)!;
+    localStorage.removeItem(CHAVE_BACKUP_AUTOMATICO);
+    localStorage.setItem(CHAVE_BACKUP, vinculoAnterior);
+    vi.setSystemTime(horaInicial.getTime() + dia);
+
+    const reaberto = abrir(navegador.ambiente);
+    await navegador.sincronizar();
+    expect(reaberto.backup.getSnapshot()).toMatchObject({
+      pasta: navegador.pasta.name, ultimaCopia: horaInicial.getTime(), situacao: 'ativo',
+    });
+    expect(lerUltimoBackup()).toBe(dataParaISO(horaInicial));
+    expect(navegador.arquivos.size).toBe(1);
+    expect(navegador.ambiente.escolherPasta).toHaveBeenCalledTimes(1);
+
+    abrirConfiguracoes(reaberto);
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar dados' }));
+    expect(lerUltimoBackup()).toBe(hojeISO());
+    expect(localStorage.getItem(CHAVE_BACKUP_AUTOMATICO)).toBe(vinculoAnterior);
+  });
+
+  it('dispensa o lembrete no Dashboard após uma cópia automática bem-sucedida, sem baixar outro arquivo', async () => {
+    const navegador = navegadorSimulado();
+    const app = abrir(navegador.ambiente);
+    registrarConta(app.store, 'Banco');
+    render(
+      <StoreProvider store={app.store}>
+        <ToastProvider><AvisoBackup /></ToastProvider>
+      </StoreProvider>,
+    );
+    expect(screen.getByRole('region', { name: 'Backup pendente' })).toBeInTheDocument();
+
+    await act(() => app.backup.escolherPasta());
+
+    expect(navegador.arquivos.size).toBe(1);
+    expect(lerUltimoBackup()).toBe(hojeISO());
+    expect(baixarArquivo).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Backup pendente' })).not.toBeInTheDocument();
+  });
+
   it('aguarda o primeiro estado salvo e depois grava fora de Configurações, apenas com mudanças e após 24 h', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(horaInicial);
@@ -218,8 +272,8 @@ describe('fluxos de backup em Configurações', () => {
     escolher.focus();
     await usuario.keyboard('{Enter}');
     const estadoEsperado = app.store.getSnapshot().estado;
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Última cópia local'));
-    expect(screen.getByRole('status')).toHaveTextContent(navegador.pasta.name);
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Backup automático' })).toHaveTextContent('Última cópia local'));
+    expect(screen.getByRole('status', { name: 'Backup automático' })).toHaveTextContent(navegador.pasta.name);
     const [nome, conteudo] = [...navegador.arquivos][0];
     expect(nome).toMatch(/^financas-backup-.*\.json$/);
     expect(conteudo).toBe(exportarJson(estadoEsperado));
@@ -250,7 +304,7 @@ describe('fluxos de backup em Configurações', () => {
 
     abrirConfiguracoes(abrir(navegador.ambiente));
     const autorizar = await screen.findByRole('button', { name: 'Autorizar escrita' });
-    expect(screen.getByRole('status')).toHaveTextContent('Backup automático pausado');
+    expect(screen.getByRole('status', { name: 'Backup automático' })).toHaveTextContent('Backup automático pausado');
     expect(navegador.pasta.requestPermission).not.toHaveBeenCalled();
     expect(navegador.arquivos.size).toBe(1);
     navegador.pasta.novaPermissao = 'denied';
@@ -262,7 +316,7 @@ describe('fluxos de backup em Configurações', () => {
     await usuario.click(autorizar);
     await waitFor(() => expect(navegador.arquivos.size).toBe(2));
     expect(navegador.pasta.requestPermission).toHaveBeenCalledWith({ mode: 'readwrite' });
-    expect(screen.getByRole('status')).toHaveTextContent('Backup automático ativo');
+    expect(screen.getByRole('status', { name: 'Backup automático' })).toHaveTextContent('Backup automático ativo');
   });
 
   it('mantém o destino e a última cópia se cancelar a troca ou escolher uma pasta sem escrita', async () => {
@@ -273,7 +327,7 @@ describe('fluxos de backup em Configurações', () => {
     await app.backup.escolherPasta();
     abrirConfiguracoes(app);
     const troca = screen.getByRole('button', { name: 'Trocar pasta de backup' });
-    const vinculo = localStorage.getItem(CHAVE_BACKUP);
+    const vinculo = localStorage.getItem(CHAVE_BACKUP_AUTOMATICO);
     navegador.ambiente.escolherPasta.mockRejectedValueOnce(new DOMException('Cancelado', 'AbortError'));
     await usuario.click(troca);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -283,8 +337,8 @@ describe('fluxos de backup em Configurações', () => {
     navegador.ambiente.escolherPasta.mockResolvedValueOnce(outra.pasta);
     await usuario.click(troca);
     expect(await screen.findByRole('alert')).toHaveTextContent('não autorizou a escrita');
-    expect(screen.getByRole('status')).toHaveTextContent(navegador.pasta.name);
-    expect(localStorage.getItem(CHAVE_BACKUP)).toBe(vinculo);
+    expect(screen.getByRole('status', { name: 'Backup automático' })).toHaveTextContent(navegador.pasta.name);
+    expect(localStorage.getItem(CHAVE_BACKUP_AUTOMATICO)).toBe(vinculo);
     expect(navegador.arquivos.size).toBe(1);
     expect(outra.arquivos.size).toBe(0);
 
@@ -292,7 +346,7 @@ describe('fluxos de backup em Configurações', () => {
     navegador.ambiente.escolherPasta.mockResolvedValueOnce(outra.pasta);
     await usuario.click(troca);
     await waitFor(() => expect(outra.arquivos.size).toBe(1));
-    expect(screen.getByRole('status')).toHaveTextContent(outra.pasta.name);
+    expect(screen.getByRole('status', { name: 'Backup automático' })).toHaveTextContent(outra.pasta.name);
     expect(navegador.arquivos.size).toBe(1);
     expect(navegador.pastas.size).toBe(1);
   });
@@ -307,6 +361,7 @@ describe('fluxos de backup em Configurações', () => {
     abrirConfiguracoes(app);
     const usuario = userEvent.setup();
     const [copiaAnterior] = [...navegador.arquivos.values()];
+    const dataAnterior = lerUltimoBackup();
     vi.setSystemTime(horaInicial.getTime() + dia);
     navegador.pasta.erroAoFechar = true;
 
@@ -314,6 +369,7 @@ describe('fluxos de backup em Configurações', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível gravar');
     expect(screen.getByRole('alert').querySelector('time')).toHaveAttribute('datetime', horaInicial.toISOString());
     expect([...navegador.arquivos.values()]).toEqual([copiaAnterior]);
+    expect(lerUltimoBackup()).toBe(dataAnterior);
     expect(importarJson(localStorage.getItem(CHAVE_ESTADO)!)).toEqual({ ok: true, valor: app.store.getSnapshot().estado });
 
     navegador.pasta.erroAoFechar = false;
@@ -326,7 +382,7 @@ describe('fluxos de backup em Configurações', () => {
     const app = abrir(null);
     registrarConta(app.store, 'Conta para exportar');
     abrirConfiguracoes(app);
-    expect(screen.getByRole('status')).toHaveTextContent('indisponível');
+    expect(screen.getByRole('status', { name: 'Backup automático' })).toHaveTextContent('indisponível');
     expect(screen.queryByRole('button', { name: 'Escolher pasta de backup' })).not.toBeInTheDocument();
     expect(baixarArquivo).not.toHaveBeenCalled();
 
@@ -369,11 +425,12 @@ describe('fluxos de backup em Configurações', () => {
         await usuario.click(screen.getByRole('button', { name: 'Desvincular pasta' }));
         expect(localStorage.getItem(CHAVE_ESTADO)).not.toBeNull();
       }
-      expect(localStorage.getItem(CHAVE_BACKUP)).toBeNull();
+      expect(localStorage.getItem(CHAVE_BACKUP_AUTOMATICO)).toBeNull();
+      expect(lerUltimoBackup()).toBe(acao === 'apagar' ? null : dataParaISO(horaInicial));
     } finally {
       await act(async () => {
         liberarResumo.resolver('resumo alterado');
-        window.dispatchEvent(new StorageEvent('storage', { key: CHAVE_BACKUP }));
+        window.dispatchEvent(new StorageEvent('storage', { key: CHAVE_BACKUP_AUTOMATICO }));
         await navegador.sincronizar();
       });
     }

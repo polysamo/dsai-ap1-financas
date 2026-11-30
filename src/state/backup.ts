@@ -1,17 +1,15 @@
+import { dataParaISO } from '../domain/date';
+import { registrarBackup } from '../lib/backup';
 import {
-  CHAVE_BACKUP, gravarCopia, pedirEscrita, podeEscrever, temNomeDeErro,
-  type AmbienteBackup, type PastaBackup,
+  CHAVE_BACKUP_AUTOMATICO, gravarCopia, lerVinculoBackup, migrarVinculoBackupLegado,
+  pedirEscrita, podeEscrever, temNomeDeErro,
+  type AmbienteBackup, type PastaBackup, type VinculoBackup,
 } from '../storage/backup';
 import { CHAVE_ESTADO, exportarJson, importarJson } from '../storage/storage';
 import type { Store } from './store';
 
 const INTERVALO_COPIAS = 24 * 60 * 60 * 1000;
 const INTERVALO_VERIFICACAO = 60 * 1000;
-
-interface Vinculo {
-  id: string;
-  ultima?: { em: number; resumo: string };
-}
 
 type Situacao =
   | 'indisponivel' | 'carregando' | 'desligado' | 'ativo' | 'sem-dados'
@@ -50,7 +48,7 @@ export class BackupAutomatico {
     if (!this.ambiente) return () => undefined;
     const verificar = () => { void this.verificar(); };
     const aoMudarStorage = (evento: StorageEvent) => {
-      if (evento.key === null || evento.key === CHAVE_ESTADO || evento.key === CHAVE_BACKUP) verificar();
+      if (evento.key === null || evento.key === CHAVE_ESTADO || evento.key === CHAVE_BACKUP_AUTOMATICO) verificar();
     };
     const parar = store.subscribe(verificar);
     const timer = janela.setInterval(verificar, INTERVALO_VERIFICACAO);
@@ -141,7 +139,7 @@ export class BackupAutomatico {
     try {
       const vinculo = this.lerVinculo();
       // As outras abas checam este vínculo antes de começar a escrever, inclusive sob a trava.
-      this.storage.removeItem(CHAVE_BACKUP);
+      this.storage.removeItem(CHAVE_BACKUP_AUTOMATICO);
       this.semPasta();
       this.publicar({ aviso: null });
       if (vinculo) await ambiente.comExclusao(() => ambiente.removerPasta(vinculo.id));
@@ -157,12 +155,10 @@ export class BackupAutomatico {
     if (!ambiente) return;
     const geracao = this.geracao;
     try {
-      if (!this.lerVinculo()) {
-        this.semPasta();
-        return;
-      }
       await ambiente.comExclusao(async () => {
         if (geracao !== this.geracao) return;
+        const ultimaLegada = migrarVinculoBackupLegado(this.storage);
+        if (ultimaLegada !== null) registrarBackup(dataParaISO(new Date(ultimaLegada)), this.storage);
         const vinculo = this.lerVinculo();
         if (!vinculo) {
           this.semPasta();
@@ -211,6 +207,7 @@ export class BackupAutomatico {
           if (await gravarCopia(pasta, conteudo, agora, ambiente.novoId(), continua) && continua()) {
             const em = Date.now();
             this.salvarVinculo({ id: vinculo.id, ultima: { em, resumo } });
+            registrarBackup(dataParaISO(new Date(em)), this.storage);
             this.publicar({ ultimaCopia: em, aviso: null });
           }
         } catch (erro) {
@@ -228,24 +225,12 @@ export class BackupAutomatico {
     }
   }
 
-  private lerVinculo(): Vinculo | null {
-    const bruto = this.storage.getItem(CHAVE_BACKUP);
-    if (bruto === null) return null;
-    try {
-      const vinculo = JSON.parse(bruto) as Partial<Vinculo> | null;
-      if (typeof vinculo?.id !== 'string') return null;
-      const ultima = vinculo.ultima;
-      if (ultima && typeof ultima.resumo === 'string' && Number.isFinite(new Date(ultima.em).getTime())) {
-        return { id: vinculo.id, ultima };
-      }
-      return { id: vinculo.id };
-    } catch {
-      return null;
-    }
+  private lerVinculo(): VinculoBackup | null {
+    return lerVinculoBackup(this.storage.getItem(CHAVE_BACKUP_AUTOMATICO));
   }
 
-  private salvarVinculo(vinculo: Vinculo): void {
-    this.storage.setItem(CHAVE_BACKUP, JSON.stringify(vinculo));
+  private salvarVinculo(vinculo: VinculoBackup): void {
+    this.storage.setItem(CHAVE_BACKUP_AUTOMATICO, JSON.stringify(vinculo));
   }
 
   private semPasta(): void {

@@ -1,9 +1,44 @@
 import { PREFIXO } from './storage';
 
-export const CHAVE_BACKUP = `${PREFIXO}backup`;
+export const CHAVE_BACKUP_AUTOMATICO = `${PREFIXO}backup-automatico`;
+export const CHAVE_ULTIMO_BACKUP = `${PREFIXO}backup`;
 
+// O IndexedDB e a trava conservam os nomes para reaproveitar as pastas já autorizadas.
+const NOME_BANCO_E_TRAVA = CHAVE_ULTIMO_BACKUP;
 const ARMAZEM = 'pastas';
 const ESCRITA = { mode: 'readwrite' } as const;
+
+export interface VinculoBackup {
+  id: string;
+  ultima?: { em: number; resumo: string };
+}
+
+export function lerVinculoBackup(bruto: string | null): VinculoBackup | null {
+  if (bruto === null) return null;
+  try {
+    const vinculo = JSON.parse(bruto) as Partial<VinculoBackup> | null;
+    if (typeof vinculo?.id !== 'string') return null;
+    const ultima = vinculo.ultima;
+    if (ultima && typeof ultima.em === 'number' && typeof ultima.resumo === 'string' &&
+        Number.isFinite(new Date(ultima.em).getTime())) {
+      return { id: vinculo.id, ultima };
+    }
+    return { id: vinculo.id };
+  } catch {
+    return null;
+  }
+}
+
+/** Libera a chave antiga para a data do último backup completo. */
+export function migrarVinculoBackupLegado(armazenamento: Storage): number | null {
+  const legado = lerVinculoBackup(armazenamento.getItem(CHAVE_ULTIMO_BACKUP));
+  if (!legado) return null;
+  if (!lerVinculoBackup(armazenamento.getItem(CHAVE_BACKUP_AUTOMATICO))) {
+    armazenamento.setItem(CHAVE_BACKUP_AUTOMATICO, JSON.stringify(legado));
+  }
+  armazenamento.removeItem(CHAVE_ULTIMO_BACKUP);
+  return legado.ultima?.em ?? null;
+}
 
 export interface PastaBackup {
   readonly name: string;
@@ -42,7 +77,7 @@ export function ambienteBackupDoNavegador(janela: Window & typeof globalThis): A
     operacao: (pastas: IDBObjectStore) => IDBRequest<T>,
   ): Promise<T> {
     const banco = await new Promise<IDBDatabase>((resolve, reject) => {
-      const abrir = janela.indexedDB.open(CHAVE_BACKUP, 1);
+      const abrir = janela.indexedDB.open(NOME_BANCO_E_TRAVA, 1);
       abrir.onupgradeneeded = () => abrir.result.createObjectStore(ARMAZEM);
       abrir.onsuccess = () => resolve(abrir.result);
       abrir.onerror = () => reject(abrir.error);
@@ -64,7 +99,7 @@ export function ambienteBackupDoNavegador(janela: Window & typeof globalThis): A
     lerPasta: (id) => acessarPastas('readonly', (pastas) => pastas.get(id)),
     salvarPasta: async (id, pasta) => { await acessarPastas('readwrite', (pastas) => pastas.put(pasta, id)); },
     removerPasta: (id) => acessarPastas('readwrite', (pastas) => pastas.delete(id)),
-    comExclusao: (operacao) => janela.navigator.locks.request(CHAVE_BACKUP, operacao),
+    comExclusao: (operacao) => janela.navigator.locks.request(NOME_BANCO_E_TRAVA, operacao),
     novoId: () => janela.crypto.randomUUID(),
     resumir: async (conteudo) => {
       const hash = await janela.crypto.subtle.digest('SHA-256', new TextEncoder().encode(conteudo));
