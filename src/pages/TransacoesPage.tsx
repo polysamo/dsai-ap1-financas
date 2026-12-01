@@ -5,6 +5,7 @@ import { CategoriasPanel } from '../components/CategoriasPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ExclusaoParcelaDialog } from '../components/ExclusaoParcelaDialog';
 import { FiltrosTransacoesForm } from '../components/FiltrosTransacoes';
+import { FavoritosFiltros } from '../components/favoritosFiltros/FavoritosFiltros';
 import { TransacaoForm } from '../components/TransacaoForm';
 import { BarraLote, ROTULO_ACAO_LOTE, type AcaoLote } from '../components/lote/BarraLote';
 import { LoteForm } from '../components/lote/LoteForm';
@@ -148,7 +149,15 @@ export function TransacoesPage() {
               />
           </Drawer>
 
-          <FiltrosTransacoesForm estado={estado} filtros={filtros} onChange={mudarFiltros} onLimpar={() => mudarFiltros(filtrosPadrao())} ativo={filtrosAtivos} resumo={resumoFiltros} />
+          <FiltrosTransacoesForm
+            estado={estado}
+            filtros={filtros}
+            onChange={mudarFiltros}
+            onLimpar={() => mudarFiltros(filtrosPadrao())}
+            ativo={filtrosAtivos}
+            resumo={resumoFiltros}
+            acoes={<FavoritosFiltros estado={estado} filtros={filtros} onAplicar={mudarFiltros} />}
+          />
 
           <div className="transacoes__totais" aria-label="Totais do filtro" role="group">
             <KpiCard rotulo="Receitas" tom="receita" valor={<span data-testid="total-receitas">{formatarMoeda(totais.receitas)}</span>} />
