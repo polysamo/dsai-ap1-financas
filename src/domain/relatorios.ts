@@ -1,3 +1,4 @@
+import { partesPorCategoria } from './categoriasDaTransacao';
 import { dataValida, mesDe } from './date';
 import { nomeCompleto, raizDe } from './subcategorias';
 import { falha, ok, type AppState, type Categoria, type Centavos, type DataISO, type Mes, type Resultado, type TipoMovimento, type Transacao } from './types';
@@ -12,12 +13,19 @@ const nomeDe = (categorias: Categoria[]) => {
   return (id: string) => nomes.get(id) ?? 'Sem categoria';
 };
 
-function somaPorCategoria(transacoes: Transacao[], tipo: TipoMovimento): Map<string, { total: Centavos; quantidade: number }> {
+function somaPorCategoria(
+  transacoes: Transacao[],
+  tipo: TipoMovimento,
+  agrupar?: (categoriaId: string) => string,
+): Map<string, { total: Centavos; quantidade: number }> {
   const mapa = new Map<string, { total: Centavos; quantidade: number }>();
   for (const t of transacoes) {
     if (t.tipo !== tipo) continue;
-    const atual = mapa.get(t.categoriaId) ?? { total: 0, quantidade: 0 };
-    mapa.set(t.categoriaId, { total: atual.total + t.valor, quantidade: atual.quantidade + 1 });
+    for (const parte of partesPorCategoria(t)) {
+      const id = agrupar ? agrupar(parte.categoriaId) : parte.categoriaId;
+      const atual = mapa.get(id) ?? { total: 0, quantidade: 0 };
+      mapa.set(id, { total: atual.total + parte.valor, quantidade: atual.quantidade + 1 });
+    }
   }
   return mapa;
 }
@@ -39,8 +47,7 @@ export interface QuebraPorCategoria {
 /** Soma por categoria; com `agrupar`, as subcategorias entram na linha do pai. */
 function quebrar(transacoes: Transacao[], categorias: Categoria[], tipo: TipoMovimento, agrupar = false): QuebraPorCategoria {
   const nome = (id: string) => nomeCompleto(categorias, id);
-  const doTipo = agrupar ? transacoes.map((t) => ({ ...t, categoriaId: raizDe(categorias, t.categoriaId) })) : transacoes;
-  const soma = somaPorCategoria(doTipo, tipo);
+  const soma = somaPorCategoria(transacoes, tipo, agrupar ? (id) => raizDe(categorias, id) : undefined);
   const total = [...soma.values()].reduce((s, v) => s + v.total, 0);
   const linhas = [...soma.entries()]
     .map(([categoriaId, v]): LinhaCategoria => ({ categoriaId, nome: nome(categoriaId), valor: v.total, percentual: percentualDecimal(v.total, total) }))
@@ -182,7 +189,7 @@ export function relatorioPorCategoria(estado: Pick<AppState, 'transacoes' | 'cat
   if (!periodo.ok) return periodo;
   const nome = nomeDe(estado.categorias);
   const selecionadas = estado.transacoes.filter(
-    (t) => t.data >= filtro.de && t.data <= filtro.ate && (!filtro.contaId || t.contaId === filtro.contaId),
+    (t) => t.tipo === filtro.tipo && t.data >= filtro.de && t.data <= filtro.ate && (!filtro.contaId || t.contaId === filtro.contaId),
   );
   const soma = somaPorCategoria(selecionadas, filtro.tipo);
   const linhas = [...soma.entries()]
@@ -194,7 +201,7 @@ export function relatorioPorCategoria(estado: Pick<AppState, 'transacoes' | 'cat
       medio: Math.round(v.total / v.quantidade),
     }))
     .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
-  return ok({ linhas, total: linhas.reduce((s, l) => s + l.total, 0), quantidade: linhas.reduce((s, l) => s + l.quantidade, 0) });
+  return ok({ linhas, total: linhas.reduce((s, l) => s + l.total, 0), quantidade: selecionadas.length });
 }
 
 // ------------------------------------------------------------- comparativo

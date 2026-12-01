@@ -61,7 +61,7 @@ export function transacoesParaRevisao(estado: AppState, filtros: FiltrosRevisaoC
   const categorias = new Map(estado.categorias.map((categoria) => [categoria.id, categoria]));
   return estado.transacoes
     .filter((transacao) => {
-      if (!transacao.importacaoId) return false;
+      if (!transacao.importacaoId || transacao.partesCategoria) return false;
       if (filtros.lote && transacao.importacaoId !== filtros.lote) return false;
       if (filtros.contaId && transacao.contaId !== filtros.contaId) return false;
       if (filtros.mes && mesDe(transacao.data) !== filtros.mes) return false;
@@ -84,7 +84,7 @@ export function sugerirCategoria(estado: AppState, tipo: TipoMovimento, descrica
 
   const porCategoria = new Map<string, number>();
   for (const transacao of estado.transacoes) {
-    if (transacao.tipo !== tipo || normalizarTexto(transacao.descricao) !== largura) continue;
+    if (transacao.partesCategoria || transacao.tipo !== tipo || normalizarTexto(transacao.descricao) !== largura) continue;
     const categoria = categoriaDe(estado, transacao.categoriaId);
     if (!categoria || categoria.arquivada || categoria.tipo !== tipo || ehOutros(categoria)) continue;
     porCategoria.set(categoria.id, (porCategoria.get(categoria.id) ?? 0) + 1);
@@ -158,7 +158,7 @@ export function aplicarRevisaoCategorias(
       puladas.push({ id: transacao.id, motivo: 'linha de outro tipo' });
       return transacao;
     }
-    if (!ehOutros(categorias.get(transacao.categoriaId))) {
+    if (transacao.partesCategoria || !ehOutros(categorias.get(transacao.categoriaId))) {
       puladas.push({ id: transacao.id, motivo: 'já categorizada por outro fluxo' });
       return transacao;
     }

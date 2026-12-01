@@ -209,7 +209,7 @@ export function CartoesPage() {
                       <span className="cartoes__item-texto">
                         <span className="cartoes__item-titulo">{t.descricao || 'Sem descrição'}</span>
                         <span className="cartoes__item-detalhe">
-                          {formatarData(t.data)} · {categorias.get(t.categoriaId) ?? 'Sem categoria'}
+                          {formatarData(t.data)} · {t.partesCategoria ? 'Categorias divididas' : (categorias.get(t.categoriaId) ?? 'Sem categoria')}
                         </span>
                       </span>
                       <Valor centavos={t.tipo === 'despesa' ? -t.valor : t.valor} texto={formatarMoeda(t.tipo === 'despesa' ? -t.valor : t.valor)} />

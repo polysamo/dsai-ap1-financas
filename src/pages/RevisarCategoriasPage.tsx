@@ -12,9 +12,11 @@ import {
   criarRegra,
   ehOutros,
   primeiraRegra,
-  transacoesAtingidas,
+  mensagemDivididasPuladas,
+  planejarAplicacaoRegra,
   aplicarRegra,
   validarRegra,
+  transacoesAtingidas,
   type DadosRegra,
 } from '../domain/regras';
 import {
@@ -83,6 +85,7 @@ export function RevisarCategoriasPage() {
   const categoriasSemOutros = estado.categorias.filter((categoria) => !ehOutros(categoria));
   const categoriaCriada = regraCriada ? nomeCategoria(estado, regraCriada.categoriaId) : '';
   const atingidasPelaRegra = regraCriada ? transacoesAtingidas(estado, regraCriada, 'outros') : [];
+  const previaRegra = regraParaAplicar ? planejarAplicacaoRegra(estado, regraParaAplicar, 'outros') : null;
   const regraInicial: RegraCategoria | undefined = regraAberta
     ? {
         id: 'nova',
@@ -174,15 +177,16 @@ export function RevisarCategoriasPage() {
   const aplicarRegraCriada = () => {
     if (!regraParaAplicar) return;
     let alteradas = 0;
+    let puladas = 0;
     const r = store.aplicar((s) => {
       const resultado = aplicarRegra(s, regraParaAplicar.id, 'outros');
       if (!resultado.ok) return resultado;
-      alteradas = resultado.valor.alteradas;
+      ({ alteradas, puladas } = resultado.valor);
       return ok(resultado.valor.estado);
     });
     setRegraParaAplicar(null);
     if (!r.ok) avisarErro(r.erro);
-    else sucesso(`${alteradas} ${alteradas === 1 ? 'lançamento atualizado' : 'lançamentos atualizados'}.`, true);
+    else sucesso(`${alteradas} ${alteradas === 1 ? 'lançamento atualizado' : 'lançamentos atualizados'}.${mensagemDivididasPuladas(puladas)}`, alteradas > 0);
   };
 
   const voltarFiltros = (chave: 'lote' | 'conta' | 'mes') => alterarFiltro(chave, undefined);
@@ -362,10 +366,10 @@ export function RevisarCategoriasPage() {
           />
         ) : null}
 
-        {regraParaAplicar ? (
+        {regraParaAplicar && previaRegra ? (
           <ConfirmDialog
             titulo="Aplicar regra aos lançamentos existentes?"
-            mensagem={`${transacoesAtingidas(estado, regraParaAplicar, 'outros').length} lançamentos em Outros serão categorizados como ${nomeCategoria(estado, regraParaAplicar.categoriaId)}.`}
+            mensagem={`${previaRegra.atingidas.length} lançamentos em Outros serão categorizados como ${nomeCategoria(estado, regraParaAplicar.categoriaId)}.${mensagemDivididasPuladas(previaRegra.puladas)}`}
             rotuloConfirmar="Aplicar"
             onCancelar={() => setRegraParaAplicar(null)}
             onConfirmar={aplicarRegraCriada}

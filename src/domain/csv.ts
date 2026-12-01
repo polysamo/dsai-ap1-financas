@@ -299,7 +299,7 @@ export function sugerirCategoria(estado: AppState, descricao: string, tipo: Tipo
   if (alvo) {
     let melhor: Transacao | undefined;
     for (const t of estado.transacoes) {
-      if (t.tipo === tipo && ativas.has(t.categoriaId) && normalizarTexto(t.descricao) === alvo && (!melhor || t.criadaEm > melhor.criadaEm)) melhor = t;
+      if (!t.partesCategoria && t.tipo === tipo && ativas.has(t.categoriaId) && normalizarTexto(t.descricao) === alvo && (!melhor || t.criadaEm > melhor.criadaEm)) melhor = t;
     }
     if (melhor) return melhor.categoriaId;
   }

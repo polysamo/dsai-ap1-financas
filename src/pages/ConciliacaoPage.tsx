@@ -264,7 +264,7 @@ function PainelConta({ contaId }: { contaId: string }) {
                   <input type="checkbox" checked={marcadasIds.has(t.id)} onChange={() => alternar(t.id)} aria-label={`Conciliar ${t.descricao || 'sem descrição'}`} />
                   <span className="concil-linha-data">{formatarData(t.data)}</span>
                   <span className="concil-linha-desc">
-                    {t.descricao || 'Sem descrição'} <small>({categorias.get(t.categoriaId) ?? 'Sem categoria'})</small>
+                    {t.descricao || 'Sem descrição'} <small>({t.partesCategoria ? 'Categorias divididas' : (categorias.get(t.categoriaId) ?? 'Sem categoria')})</small>
                   </span>
                   <Valor centavos={efeitoTransacao(t)} texto={formatarMoeda(efeitoTransacao(t))} />
                 </label>
