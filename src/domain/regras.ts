@@ -1,4 +1,5 @@
 import { ID_OUTROS_DESPESA, ID_OUTROS_RECEITA } from '../data/categoriasPadrao';
+import { partesPorCategoria } from './categoriasDaTransacao';
 import { novoId } from './id';
 import { somarTags, validarTags } from './tags';
 import { normalizarTexto } from './transacoes';
@@ -102,25 +103,42 @@ export function ehOutros(categoria: Categoria | undefined): boolean {
   return Boolean(categoria && (categoria.id === ID_OUTROS_DESPESA || categoria.id === ID_OUTROS_RECEITA || normalizarTexto(categoria.nome) === 'outros'));
 }
 
-/** Transações existentes que a regra atingiria no escopo escolhido (regra inativa ou inutilizável não atinge nenhuma). */
+export function planejarAplicacaoRegra(estado: AppState, regra: RegraCategoria, escopo: EscopoAplicacao): { atingidas: Transacao[]; puladas: number } {
+  const atingidas: Transacao[] = [];
+  let puladas = 0;
+  if (regra.ativa && categoriaUtilizavel(estado, regra)) {
+    const categorias = new Map(estado.categorias.map((c) => [c.id, c]));
+    for (const t of estado.transacoes) {
+      if (t.tipo !== regra.tipo || !casaPadrao(regra, t.descricao)) continue;
+      if (escopo === 'outros' && !partesPorCategoria(t).some((parte) => ehOutros(categorias.get(parte.categoriaId)))) continue;
+      if (t.partesCategoria) puladas++;
+      else atingidas.push(t);
+    }
+  }
+  return { atingidas, puladas };
+}
+
 export function transacoesAtingidas(estado: AppState, regra: RegraCategoria, escopo: EscopoAplicacao): Transacao[] {
-  if (!regra.ativa || !categoriaUtilizavel(estado, regra)) return [];
-  const categorias = new Map(estado.categorias.map((c) => [c.id, c]));
-  return estado.transacoes.filter(
-    (t) => t.tipo === regra.tipo && casaPadrao(regra, t.descricao) && (escopo === 'todas' || ehOutros(categorias.get(t.categoriaId))),
-  );
+  return planejarAplicacaoRegra(estado, regra, escopo).atingidas;
+}
+
+export function mensagemDivididasPuladas(puladas: number): string {
+  if (puladas === 0) return '';
+  return puladas === 1 ? ' 1 despesa dividida foi pulada.' : ` ${puladas} despesas divididas foram puladas.`;
 }
 
 /** Troca a categoria das transações atingidas e soma as tags da regra às existentes. */
-export function aplicarRegra(estado: AppState, id: string, escopo: EscopoAplicacao): Resultado<{ estado: AppState; alteradas: number }> {
+export function aplicarRegra(estado: AppState, id: string, escopo: EscopoAplicacao): Resultado<{ estado: AppState; alteradas: number; puladas: number }> {
   const regra = estado.regras.find((r) => r.id === id);
   if (!regra) return falha('Regra não encontrada.');
   if (!regra.ativa) return falha('Ative a regra antes de aplicá-la.');
-  const ids = new Set(transacoesAtingidas(estado, regra, escopo).map((t) => t.id));
+  const { atingidas, puladas } = planejarAplicacaoRegra(estado, regra, escopo);
+  if (atingidas.length === 0) return ok({ estado, alteradas: 0, puladas });
+  const ids = new Set(atingidas.map((t) => t.id));
   const transacoes = estado.transacoes.map((t): Transacao => {
     if (!ids.has(t.id)) return t;
     const tags = somarTags(t.tags, regra.tags);
     return { ...t, categoriaId: regra.categoriaId, ...(tags.length > 0 ? { tags } : {}) };
   });
-  return ok({ estado: { ...estado, transacoes }, alteradas: ids.size });
+  return ok({ estado: { ...estado, transacoes }, alteradas: ids.size, puladas });
 }

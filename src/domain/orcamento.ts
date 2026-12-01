@@ -1,3 +1,4 @@
+import { partesPorCategoria } from './categoriasDaTransacao';
 import { arvoreCategorias, nomeCompleto, somarNaRaiz } from './subcategorias';
 import { mesDe, mesValido, somarMeses } from './date';
 import { falha, ok, type AppState, type Categoria, type Centavos, type Mes, type Resultado, type Transacao } from './types';
@@ -22,7 +23,9 @@ export function gastoPorCategoria(transacoes: Transacao[], mes: Mes): Map<string
   const gastos = new Map<string, Centavos>();
   for (const t of transacoes) {
     if (t.tipo !== 'despesa' || mesDe(t.data) !== mes) continue;
-    gastos.set(t.categoriaId, (gastos.get(t.categoriaId) ?? 0) + t.valor);
+    for (const { categoriaId, valor } of partesPorCategoria(t)) {
+      gastos.set(categoriaId, (gastos.get(categoriaId) ?? 0) + valor);
+    }
   }
   return gastos;
 }

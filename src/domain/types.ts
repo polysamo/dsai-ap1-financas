@@ -49,6 +49,11 @@ export interface Categoria {
   paiId?: string;
 }
 
+export interface ParteCategoria {
+  categoriaId: string;
+  valor: Centavos;
+}
+
 export interface Transacao {
   id: string;
   contaId: string;
@@ -59,6 +64,8 @@ export interface Transacao {
   data: DataISO;
   descricao: string;
   criadaEm: number;
+  /** Quando dividida, categoriaId aponta para a primeira parte. */
+  partesCategoria?: ParteCategoria[];
   importacaoId?: string;
   /** Identificador único do lançamento no extrato OFX; usado para não importar duas vezes. */
   fitid?: string;

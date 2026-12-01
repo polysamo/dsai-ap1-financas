@@ -1,3 +1,4 @@
+import { partesPorCategoria } from './categoriasDaTransacao';
 import { dataValida, diasEntre, somarDias } from './date';
 import { novoId, proximoTempo } from './id';
 import { raizDe } from './subcategorias';
@@ -170,16 +171,33 @@ function periodo(d: Pick<Base, 'inicio' | 'abandonadoEm'> & { dias: number }, ho
   return { fim, diasDecorridos, situacao };
 }
 
-/** Despesas no período cuja categoria (ou a categoria pai) está entre as do desafio. */
-function despesasDoDesafio(estado: AppState, categorias: string[], inicio: DataISO, fim: DataISO): Transacao[] {
+interface DespesaDoDesafio {
+  transacao: Transacao;
+  valor: Centavos;
+  categorias: string[];
+}
+
+function despesasDoDesafio(estado: AppState, categorias: string[], inicio: DataISO, fim: DataISO): DespesaDoDesafio[] {
   const alvo = new Set(categorias);
-  return estado.transacoes
-    .filter((t) => t.tipo === 'despesa' && t.data >= inicio && t.data <= fim && (alvo.has(t.categoriaId) || alvo.has(raizDe(estado.categorias, t.categoriaId))))
-    .sort((a, b) => a.data.localeCompare(b.data));
+  const despesas: DespesaDoDesafio[] = [];
+  for (const transacao of estado.transacoes) {
+    if (transacao.tipo !== 'despesa' || transacao.data < inicio || transacao.data > fim) continue;
+    const partes = partesPorCategoria(transacao).filter(
+      ({ categoriaId }) => alvo.has(categoriaId) || alvo.has(raizDe(estado.categorias, categoriaId)),
+    );
+    if (partes.length > 0) {
+      despesas.push({
+        transacao,
+        valor: partes.reduce((soma, parte) => soma + parte.valor, 0),
+        categorias: partes.map((parte) => parte.categoriaId),
+      });
+    }
+  }
+  return despesas.sort((a, b) => a.transacao.data.localeCompare(b.transacao.data));
 }
 
 export interface ProgressoSemGastos extends ProgressoPeriodo {
-  quebras: Transacao[];
+  quebras: DespesaDoDesafio[];
   /** Dias sem despesa nas categorias, até hoje ou até o fim. */
   diasLimpos: number;
   percentual: number;
@@ -189,7 +207,7 @@ export function progressoSemGastos(estado: AppState, d: DesafioSemGastos, hoje: 
   const fim = somarDias(d.inicio, d.dias - 1);
   const quebras = despesasDoDesafio(estado, d.categoriaIds, d.inicio, fim);
   const p = periodo(d, hoje, quebras.length > 0);
-  const datasQuebra = new Set(quebras.filter((t) => t.data <= hoje).map((t) => t.data));
+  const datasQuebra = new Set(quebras.map(({ transacao }) => transacao.data).filter((data) => data <= hoje));
   const diasLimpos = Math.max(0, p.diasDecorridos - datasQuebra.size);
   return { ...p, quebras, diasLimpos, percentual: Math.round((diasLimpos * 100) / d.dias) };
 }

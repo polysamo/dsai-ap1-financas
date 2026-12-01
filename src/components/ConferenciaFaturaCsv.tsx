@@ -214,7 +214,7 @@ export function ConferenciaFaturaCsv({ cartao, mes, ciclo, resumo, categorias, a
     lancamento.descricao || 'Sem descrição',
     formatarData(lancamento.transacao.data),
     rotuloParcela(lancamento.parcela),
-    nomeCategoria.get(lancamento.transacao.categoriaId),
+    lancamento.transacao.partesCategoria ? 'Categorias divididas' : nomeCategoria.get(lancamento.transacao.categoriaId),
   ].filter(Boolean).join(' · ');
 
   const renderizarLinha = (item: LinhaComparada) => {

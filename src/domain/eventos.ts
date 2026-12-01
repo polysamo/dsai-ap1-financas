@@ -1,3 +1,4 @@
+import { partesPorCategoria } from './categoriasDaTransacao';
 import { dataValida, diasEntre } from './date';
 import { novoId, proximoTempo } from './id';
 import { aplicarLote, type ResultadoLote } from './lote';
@@ -107,8 +108,10 @@ export function resumoEvento(estado: Pick<AppState, 'transacoes' | 'categorias'>
 
   const somas = new Map<string, Centavos>();
   for (const t of despesasLista) {
-    const raiz = raizDe(estado.categorias, t.categoriaId);
-    somas.set(raiz, (somas.get(raiz) ?? 0) + t.valor);
+    for (const { categoriaId, valor } of partesPorCategoria(t)) {
+      const raiz = raizDe(estado.categorias, categoriaId);
+      somas.set(raiz, (somas.get(raiz) ?? 0) + valor);
+    }
   }
   const porCategoria = [...somas.entries()]
     .map(([categoriaId, valor]) => ({ categoriaId, nome: nomeCompleto(estado.categorias, categoriaId), valor, percentual: percentualDecimal(valor, despesas) }))

@@ -73,9 +73,26 @@ function ehObjeto(x: unknown): x is Dados {
 /** Todo item das listas principais precisa ser um objeto com `id`; senão as telas quebrariam ao ler os campos. */
 const itemValido = (x: unknown): boolean => ehObjeto(x) && typeof x.id === 'string';
 
+function distribuicaoValida(transacao: Dados): boolean {
+  const partes = transacao.partesCategoria;
+  if (partes === undefined) return true;
+  if (transacao.tipo !== 'despesa' || transacao.parcela || !Array.isArray(partes) || partes.length < 2) return false;
+
+  const categorias = new Set<string>();
+  let total = 0;
+  for (const parte of partes) {
+    if (!ehObjeto(parte) || typeof parte.categoriaId !== 'string' || categorias.has(parte.categoriaId)) return false;
+    if (typeof parte.valor !== 'number' || !Number.isSafeInteger(parte.valor) || parte.valor <= 0) return false;
+    categorias.add(parte.categoriaId);
+    total += parte.valor;
+  }
+  return partes[0].categoriaId === transacao.categoriaId && Number.isSafeInteger(total) && total === transacao.valor;
+}
+
 function estruturaValida(dados: Dados): boolean {
   return (
     CHAVES_LISTA.every((k) => Array.isArray(dados[k]) && (dados[k] as unknown[]).every((x) => k === 'orcamentos' || itemValido(x))) &&
+    Array.isArray(dados.transacoes) && dados.transacoes.every(distribuicaoValida) &&
     ehObjeto(dados.mapeamentosCsv) &&
     dados.schemaVersion === SCHEMA_ATUAL
   );

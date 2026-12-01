@@ -1,6 +1,8 @@
+import { partesPorCategoria } from './categoriasDaTransacao';
 import { saldoTotal } from './contas';
 import { mesDe, somarMeses } from './date';
 import { novoId } from './id';
+import { gastoPorCategoria } from './orcamento';
 import {
   falha,
   ok,
@@ -105,9 +107,12 @@ export function calcularProjecao(estado: AppState, hoje: string, quantidade = ME
   let receitas = 0;
   let despesas = 0;
   for (const t of estado.transacoes) {
-    if (!noBase.has(mesDe(t.data)) || cobertas.has(`${t.tipo}|${t.categoriaId}`)) continue;
-    if (t.tipo === 'receita') receitas += t.valor;
-    else despesas += t.valor;
+    if (!noBase.has(mesDe(t.data))) continue;
+    for (const { categoriaId, valor } of partesPorCategoria(t)) {
+      if (cobertas.has(`${t.tipo}|${categoriaId}`)) continue;
+      if (t.tipo === 'receita') receitas += valor;
+      else despesas += valor;
+    }
   }
   const n = base.length;
   const mediaReceitas = n === 0 ? 0 : Math.round(receitas / n);
@@ -161,11 +166,7 @@ export interface FatiaCategoria {
 /** Maiores categorias de despesa do mês; o restante é agrupado em "Outras". */
 export function despesasPorCategoria(estado: AppState, mes: Mes, maximo = 5): FatiaCategoria[] {
   const nomes = new Map(estado.categorias.map((c) => [c.id, c.nome]));
-  const totais = new Map<string, Centavos>();
-  for (const t of estado.transacoes) {
-    if (t.tipo !== 'despesa' || mesDe(t.data) !== mes) continue;
-    totais.set(t.categoriaId, (totais.get(t.categoriaId) ?? 0) + t.valor);
-  }
+  const totais = gastoPorCategoria(estado.transacoes, mes);
   const ordenadas = [...totais.entries()]
     .map(([id, valor]): FatiaCategoria => ({ nome: nomes.get(id) ?? 'Sem categoria', valor }))
     .sort((a, b) => b.valor - a.valor || a.nome.localeCompare(b.nome, 'pt-BR'));

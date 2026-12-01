@@ -5,6 +5,7 @@ import { CategoriasPanel } from '../components/CategoriasPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ExclusaoParcelaDialog } from '../components/ExclusaoParcelaDialog';
 import { FiltrosTransacoesForm } from '../components/FiltrosTransacoes';
+import { FavoritosFiltros } from '../components/favoritosFiltros/FavoritosFiltros';
 import { TransacaoForm } from '../components/TransacaoForm';
 import { BarraLote, ROTULO_ACAO_LOTE, type AcaoLote } from '../components/lote/BarraLote';
 import { LoteForm } from '../components/lote/LoteForm';
@@ -148,7 +149,15 @@ export function TransacoesPage() {
               />
           </Drawer>
 
-          <FiltrosTransacoesForm estado={estado} filtros={filtros} onChange={mudarFiltros} onLimpar={() => mudarFiltros(filtrosPadrao())} ativo={filtrosAtivos} resumo={resumoFiltros} />
+          <FiltrosTransacoesForm
+            estado={estado}
+            filtros={filtros}
+            onChange={mudarFiltros}
+            onLimpar={() => mudarFiltros(filtrosPadrao())}
+            ativo={filtrosAtivos}
+            resumo={resumoFiltros}
+            acoes={<FavoritosFiltros estado={estado} filtros={filtros} onAplicar={mudarFiltros} />}
+          />
 
           <div className="transacoes__totais" aria-label="Totais do filtro" role="group">
             <KpiCard rotulo="Receitas" tom="receita" valor={<span data-testid="total-receitas">{formatarMoeda(totais.receitas)}</span>} />
@@ -206,7 +215,7 @@ export function TransacoesPage() {
                   }
                   const cat = categoria.get(t.categoriaId);
                   const efeito = efeitoTransacao(t);
-                  const rotulo = t.descricao || cat?.nome || 'Sem descrição';
+                  const rotulo = t.descricao || (t.partesCategoria ? 'Despesa dividida' : cat?.nome) || 'Sem descrição';
                   return (
                     <Fragment key={t.id}>
                     {cabecalhoDia}
@@ -215,9 +224,23 @@ export function TransacoesPage() {
                       <div className="transacoes__info">
                         <p className="transacoes__descricao">{rotulo}</p>
                         <p className="transacoes__meta">
-                          {formatarData(t.data)} · {cat ? nomeCompleto(estado.categorias, cat.id) : 'Sem categoria'}
-                          {cat?.arquivada ? ' (arquivada)' : ''} · {nomeConta.get(t.contaId) ?? 'Conta removida'}
+                          {formatarData(t.data)}
+                          {t.partesCategoria ? null : ` · ${cat ? nomeCompleto(estado.categorias, cat.id) : 'Sem categoria'}${cat?.arquivada ? ' (arquivada)' : ''}`}
+                          {' · '}{nomeConta.get(t.contaId) ?? 'Conta removida'}
                         </p>
+                        {t.partesCategoria ? (
+                          <details className="transacoes__meta">
+                            <summary>Divisão por categoria ({t.partesCategoria.length})</summary>
+                            <ul aria-label="Valores por categoria">
+                              {t.partesCategoria.map(({ categoriaId, valor }) => (
+                                <li key={categoriaId}>
+                                  {nomeCompleto(estado.categorias, categoriaId)}
+                                  {categoria.get(categoriaId)?.arquivada ? ' (arquivada)' : ''} · <span className="tabular-nums">{formatarMoeda(valor)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        ) : null}
                         {t.tags?.length ? <p className="transacoes__meta">Tags: {formatarTags(t.tags)}</p> : null}
                       </div>
                       <div className="transacoes__acoes">
