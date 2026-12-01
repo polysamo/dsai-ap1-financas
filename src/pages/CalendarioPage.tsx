@@ -5,6 +5,7 @@ import { AgendamentoForm } from '../components/agenda/AgendamentoForm';
 import { AlertaVencimentos } from '../components/agenda/AlertaVencimentos';
 import { BaixaForm } from '../components/agenda/BaixaForm';
 import { CalendarioGrade } from '../components/agenda/CalendarioGrade';
+import { ReajusteAgendaForm } from '../components/agenda/ReajusteAgendaForm';
 import { ResumoAgenda } from '../components/agenda/ResumoAgenda';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Drawer } from '../ds/Drawer';
@@ -29,6 +30,7 @@ export function CalendarioPage() {
   const [params, setParams] = useSearchParams();
   const [erro, setErro] = useState<string | null>(null);
   const [pagando, setPagando] = useState<Agendamento | null>(null);
+  const [editando, setEditando] = useState<Agendamento | null>(null);
   const [excluindo, setExcluindo] = useState<Agendamento | null>(null);
   const [novo, setNovo] = useState(false);
   const [diaSel, setDiaSel] = useState<string | null>(null);
@@ -38,6 +40,7 @@ export function CalendarioPage() {
   const mes = mesValido(mesParam) ? mesParam : hoje.slice(0, 7);
   const itens = agendamentosDoMes(estado, mes);
   const nomesCategorias = new Map(estado.categorias.map((c) => [c.id, c.nome]));
+  const descricoesTransacoes = new Map(estado.transacoes.map((t) => [t.id, t.descricao]));
   const irPara = (novo: string) => mesValido(novo) && setParams({ mes: novo }, { replace: true });
 
   const executar = (operacao: Parameters<typeof store.aplicar>[0], falhaMsg: string) => {
@@ -106,7 +109,9 @@ export function CalendarioPage() {
               itens={itens}
               hoje={hoje}
               nomesCategorias={nomesCategorias}
-              onPagar={(a) => setPagando(a)}
+              descricoesTransacoes={descricoesTransacoes}
+              onPagar={setPagando}
+              onEditar={setEditando}
               onReabrir={(a) => executar((s) => reabrirAgendamento(s, a.id), 'Não foi possível reabrir o lançamento.')}
               onExcluir={(a) => setExcluindo(a)}
             />
@@ -132,9 +137,14 @@ export function CalendarioPage() {
             itens={itens.filter((a) => a.vencimento === diaSel)}
             hoje={hoje}
             nomesCategorias={nomesCategorias}
+            descricoesTransacoes={descricoesTransacoes}
             onPagar={(a) => {
               setDiaSel(null);
               setPagando(a);
+            }}
+            onEditar={(a) => {
+              setDiaSel(null);
+              setEditando(a);
             }}
             onReabrir={(a) => executar((s) => reabrirAgendamento(s, a.id), 'Não foi possível reabrir o lançamento.')}
             onExcluir={(a) => {
@@ -145,6 +155,24 @@ export function CalendarioPage() {
         ) : (
           <p className="agenda-texto-suave">Nenhum lançamento neste dia.</p>
         )}
+      </Drawer>
+
+      <Drawer
+        aberto={editando !== null}
+        titulo={editando ? `Editar ocorrência: ${editando.descricao}` : ''}
+        onFechar={() => setEditando(null)}
+      >
+        {editando ? (
+          <ReajusteAgendaForm
+            key={editando.id}
+            item={editando}
+            onConfirmar={() => {
+              setEditando(null);
+              setErro(null);
+            }}
+            onCancelar={() => setEditando(null)}
+          />
+        ) : null}
       </Drawer>
 
       {excluindo ? (

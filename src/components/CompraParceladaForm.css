@@ -6,14 +6,52 @@
 
 .compra-parcelada__previa {
   margin: 0;
-  align-self: end;
-  padding-bottom: var(--esp-2);
   font-size: var(--texto-sm);
   color: var(--cor-texto-suave);
 }
 
 .compra-parcelada__linha {
   grid-column: 1 / -1;
+}
+
+.compra-parcelada__faturas {
+  display: grid;
+  gap: var(--esp-2);
+}
+
+.compra-parcelada__cartao,
+.compra-parcelada__faturas h3,
+.compra-parcelada__fatura h4,
+.compra-parcelada__fatura p,
+.compra-parcelada__totais,
+.compra-parcelada__totais dd {
+  margin: 0;
+}
+
+.compra-parcelada__fatura {
+  padding: var(--esp-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  font-size: var(--texto-sm);
+}
+
+.compra-parcelada__fatura ul {
+  margin: var(--esp-2) 0;
+  padding-inline-start: var(--esp-4);
+}
+
+.compra-parcelada__totais {
+  display: grid;
+  gap: var(--esp-2);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.compra-parcelada__totais dt {
+  color: var(--cor-texto-suave);
+}
+
+.compra-parcelada__totais div:last-child dd {
+  font-weight: var(--peso-semibold);
 }
 
 @media (min-width: 640px) {

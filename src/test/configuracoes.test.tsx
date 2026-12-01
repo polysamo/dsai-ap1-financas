@@ -198,9 +198,10 @@ describe('configurações: persistência (critérios 8, 9, 10)', () => {
 describe('configurações: seção Dados (critérios 11, 12)', () => {
   it('reúne exportar, importar, exemplo e apagar', () => {
     renderizarApp('/configuracoes');
-    for (const nome of ['Exportar dados', 'Importar dados', 'Carregar dados de exemplo', 'Apagar todos os dados']) {
+    for (const nome of ['Exportar dados', 'Testar backup', 'Restaurar backup', 'Carregar dados de exemplo', 'Apagar todos os dados']) {
       expect(screen.getByRole('button', { name: nome })).toBeInTheDocument();
     }
+    expect(screen.getByLabelText('Arquivo de backup para testar')).toBeInTheDocument();
     expect(screen.getByLabelText('Arquivo de dados para importar')).toBeInTheDocument();
   });
 

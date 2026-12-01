@@ -1,7 +1,9 @@
+import { partesPorCategoria } from './categoriasDaTransacao';
 import { ROTULO_TIPO_CONTA } from './contas';
 import { formatarData } from './date';
 import { rotuloClasse } from './investimentos';
 import { formatarMoeda, parseValor } from './money';
+import { nomeCompleto } from './subcategorias';
 import { normalizarTexto } from './transacoes';
 import type { AppState, Centavos } from './types';
 
@@ -55,11 +57,15 @@ const arquivada = (sim: boolean) => (sim ? ' (arquivada)' : '');
 /** Converte o estado e as páginas em itens pesquisáveis. */
 export function indexar(estado: AppState, paginas: PaginaBusca[]): ItemBusca[] {
   const nomeConta = new Map(estado.contas.map((c) => [c.id, c.nome]));
-  const nomeCategoria = new Map(estado.categorias.map((c) => [c.id, c.nome]));
+  const categoriasPorId = new Map(estado.categorias.map((c) => [c.id, { nome: c.nome, completo: nomeCompleto(estado.categorias, c.id) }]));
   const itens: ItemBusca[] = paginas.map((p) => ({ id: `pagina:${p.to}`, grupo: 'paginas', titulo: p.rotulo, detalhe: 'Página', rota: p.to }));
 
   for (const t of estado.transacoes) {
-    const titulo = t.descricao || nomeCategoria.get(t.categoriaId) || 'Sem descrição';
+    const categorias = partesPorCategoria(t).flatMap(({ categoriaId }) => {
+      const categoria = categoriasPorId.get(categoriaId);
+      return categoria ? [categoria] : [];
+    });
+    const titulo = t.descricao || categorias.map((c) => c.nome).join(', ') || 'Sem descrição';
     const sinal = t.tipo === 'despesa' ? '-' : '+';
     const params = new URLSearchParams({ texto: t.descricao, de: t.data, ate: t.data });
     itens.push({
@@ -68,7 +74,7 @@ export function indexar(estado: AppState, paginas: PaginaBusca[]): ItemBusca[] {
       titulo,
       detalhe: `${formatarData(t.data)} · ${sinal}${formatarMoeda(t.valor)} · ${nomeConta.get(t.contaId) ?? 'Conta removida'}`,
       rota: `/transacoes?${params.toString()}`,
-      extra: [nomeCategoria.get(t.categoriaId) ?? '', ...(t.tags ?? []).map((tag) => `#${tag}`)].join(' '),
+      extra: [...categorias.map((c) => c.completo), ...(t.tags ?? []).map((tag) => `#${tag}`)].join(' '),
       valor: t.valor,
       ordem: `${t.data}|${String(t.criadaEm).padStart(15, '0')}`,
     });

@@ -4,6 +4,18 @@
   gap: var(--esp-4);
 }
 
+.transf-link-revisar {
+  font-size: var(--texto-sm);
+  font-weight: 500;
+  color: var(--cor-primaria);
+  text-decoration: underline;
+}
+
+.transf-link-revisar:focus-visible {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+
 .transf-sem-resultado {
   margin: 0;
   font-size: var(--texto-sm);

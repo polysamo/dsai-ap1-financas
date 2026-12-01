@@ -4,6 +4,7 @@ import type { Problema } from '../state/store';
 import { useStore } from '../state/store';
 import { Alerta, Botao, Cartao } from './ui';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ImportarBackup } from './ImportarBackup';
 import './FalhaCarregamento.css';
 
 /** Tela exibida quando os dados salvos estão corrompidos ou vêm de uma versão mais nova. */
@@ -30,6 +31,14 @@ export function FalhaCarregamento({ problema }: { problema: Problema }) {
             <Botao variante="secundario" onClick={() => baixarArquivo('financas-dados-brutos.json', problema.bruto)}>
               Exportar conteúdo bruto
             </Botao>
+            <ImportarBackup
+              modo="testar"
+              rotulo="Testar backup"
+              rotuloArquivo="Arquivo de backup para testar"
+              tituloPrevia="Teste do backup"
+              onInicio={() => setErro(null)}
+              onErro={setErro}
+            />
             <Botao variante="perigo" onClick={() => setConfirmando(true)}>
               Começar do zero
             </Botao>

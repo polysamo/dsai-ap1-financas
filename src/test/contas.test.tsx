@@ -154,7 +154,7 @@ describe('contas: tela', () => {
     await usuario.type(screen.getByLabelText('Nome'), 'Banco Azul');
     await usuario.type(screen.getByLabelText('Saldo inicial'), '1.234,56');
     await usuario.click(screen.getByRole('button', { name: 'Criar conta' }));
-    expect(await screen.findByText('Banco Azul')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Contas ativas' })).getByText('Banco Azul')).toBeInTheDocument();
     expect(screen.getByTestId('saldo-total')).toHaveTextContent('R$ 1.234,56');
     expect(lerEstadoSalvo().contas[0]).toMatchObject({ nome: 'Banco Azul', saldoInicial: 123456 });
   });
@@ -214,7 +214,7 @@ describe('contas: tela', () => {
     await usuario.clear(nome);
     await usuario.type(nome, 'Omega');
     await usuario.click(screen.getByRole('button', { name: 'Salvar alterações' }));
-    expect(await screen.findByText('Omega')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Contas ativas' })).getByText('Omega')).toBeInTheDocument();
     expect(lerEstadoSalvo().contas[0].nome).toBe('Omega');
   });
 });

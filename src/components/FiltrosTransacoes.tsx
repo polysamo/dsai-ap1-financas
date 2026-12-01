@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FilterBar } from '../ds/FilterBar';
 import { listarTags } from '../domain/tags';
 import type { FiltrosTransacoes } from '../domain/transacoes';
@@ -12,12 +13,14 @@ interface Props {
   /** Algum filtro difere do padrão. */
   ativo: boolean;
   resumo: string;
+  /** Ações extras da barra, como os filtros favoritos. */
+  acoes?: ReactNode;
 }
 
-export function FiltrosTransacoesForm({ estado, filtros, onChange, onLimpar, ativo, resumo }: Props) {
+export function FiltrosTransacoesForm({ estado, filtros, onChange, onLimpar, ativo, resumo, acoes }: Props) {
   const atualizar = (parcial: Partial<FiltrosTransacoes>) => onChange({ ...filtros, ...parcial });
   return (
-    <FilterBar ativo={ativo} aoLimpar={onLimpar} resumo={resumo}>
+    <FilterBar ativo={ativo} aoLimpar={onLimpar} resumo={resumo} acoes={acoes}>
       <CampoTexto label="De" type="date" value={filtros.de ?? ''} onChange={(e) => atualizar({ de: e.target.value || undefined })} />
       <CampoTexto label="Até" type="date" value={filtros.ate ?? ''} onChange={(e) => atualizar({ ate: e.target.value || undefined })} />
       <CampoSelect label="Filtrar por conta" value={filtros.contaId ?? ''} onChange={(e) => atualizar({ contaId: e.target.value || undefined })}>

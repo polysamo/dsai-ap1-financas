@@ -4,6 +4,8 @@ import { FluxoPage } from './pages/FluxoPage';
 import { FalhaCarregamento } from './components/FalhaCarregamento';
 import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
+import { FechamentoPage } from './pages/FechamentoPage';
+import { RevisarCategoriasPage } from './pages/RevisarCategoriasPage';
 import { AssinaturasPage } from './pages/AssinaturasPage';
 import { CalculadorasPage } from './pages/CalculadorasPage';
 import { SaudePage } from './pages/SaudePage';
@@ -41,52 +43,65 @@ import { RelatoriosPage } from './pages/RelatoriosPage';
 import { RegrasPage } from './pages/RegrasPage';
 import { TransacoesPage } from './pages/TransacoesPage';
 import { TransferenciasPage } from './pages/TransferenciasPage';
+import { RevisarTransferenciasPage } from './pages/RevisarTransferenciasPage';
 import { PatrimonioPage } from './pages/PatrimonioPage';
 import { useSnapshot } from './state/store';
+import { ArmazenamentoPersistenteProvider } from './state/armazenamentoPersistente';
 
 /** Rotas do app; separadas do roteador para poderem ser testadas com MemoryRouter. */
 export function AppRoutes() {
   const { problema } = useSnapshot();
-  if (problema) return <FalhaCarregamento problema={problema} />;
+  if (problema) {
+    return (
+      <ArmazenamentoPersistenteProvider>
+        <FalhaCarregamento problema={problema} />
+      </ArmazenamentoPersistenteProvider>
+    );
+  }
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="/transacoes" element={<TransacoesPage />} />
-        <Route path="/contas" element={<ContasPage />} />
-        <Route path="/conciliacao" element={<ConciliacaoPage />} />
-        <Route path="/cartoes" element={<CartoesPage />} />
-        <Route path="/transferencias" element={<TransferenciasPage />} />
-        <Route path="/assinaturas" element={<AssinaturasPage />} />
-        <Route path="/calendario" element={<CalendarioPage />} />
-        <Route path="/fluxo" element={<FluxoPage />} />
-        <Route path="/saude" element={<SaudePage />} />
-        <Route path="/beneficiarios" element={<BeneficiariosPage />} />
-        <Route path="/alertas" element={<AlertasPage />} />
-        <Route path="/orcamento" element={<OrcamentoPage />} />
-        <Route path="/orcamento-anual" element={<OrcamentoAnualPage />} />
-        <Route path="/metas" element={<MetasPage />} />
-        <Route path="/desejos" element={<DesejosPage />} />
-        <Route path="/eventos" element={<EventosPage />} />
-        <Route path="/desafios" element={<DesafiosPage />} />
-        <Route path="/regras" element={<RegrasPage />} />
-        <Route path="/investimentos" element={<InvestimentosPage />} />
-        <Route path="/independencia" element={<IndependenciaPage />} />
-        <Route path="/calculadoras" element={<CalculadorasPage />} />
-        <Route path="/dividas" element={<DividasPage />} />
-        <Route path="/divisao" element={<DivisaoPage />} />
-        <Route path="/patrimonio" element={<PatrimonioPage />} />
-        <Route path="/importar" element={<ImportarCsvPage />} />
-        <Route path="/importar-ofx" element={<ImportarOfxPage />} />
-        <Route path="/relatorios" element={<RelatoriosPage />} />
-        <Route path="/configuracoes" element={<ConfiguracoesPage />} />
-        <Route path="/dados" element={<Navigate to="/configuracoes" replace />} />
-        <Route path="/ajuda" element={<AjudaPage />} />
-        <Route path="/design" element={<DesignPage />} />
-        <Route path="/atalhos" element={<AtalhosPage />} />
-        <Route path="*" element={<NaoEncontrada />} />
-      </Route>
-    </Routes>
+    <ArmazenamentoPersistenteProvider>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="/fechamento" element={<FechamentoPage />} />
+          <Route path="/revisar-categorias" element={<RevisarCategoriasPage />} />
+          <Route path="/transacoes" element={<TransacoesPage />} />
+          <Route path="/contas" element={<ContasPage />} />
+          <Route path="/conciliacao" element={<ConciliacaoPage />} />
+          <Route path="/cartoes" element={<CartoesPage />} />
+          <Route path="/transferencias" element={<TransferenciasPage />} />
+          <Route path="/revisar-transferencias" element={<RevisarTransferenciasPage />} />
+          <Route path="/assinaturas" element={<AssinaturasPage />} />
+          <Route path="/calendario" element={<CalendarioPage />} />
+          <Route path="/fluxo" element={<FluxoPage />} />
+          <Route path="/saude" element={<SaudePage />} />
+          <Route path="/beneficiarios" element={<BeneficiariosPage />} />
+          <Route path="/alertas" element={<AlertasPage />} />
+          <Route path="/orcamento" element={<OrcamentoPage />} />
+          <Route path="/orcamento-anual" element={<OrcamentoAnualPage />} />
+          <Route path="/metas" element={<MetasPage />} />
+          <Route path="/desejos" element={<DesejosPage />} />
+          <Route path="/eventos" element={<EventosPage />} />
+          <Route path="/desafios" element={<DesafiosPage />} />
+          <Route path="/regras" element={<RegrasPage />} />
+          <Route path="/investimentos" element={<InvestimentosPage />} />
+          <Route path="/independencia" element={<IndependenciaPage />} />
+          <Route path="/calculadoras" element={<CalculadorasPage />} />
+          <Route path="/dividas" element={<DividasPage />} />
+          <Route path="/divisao" element={<DivisaoPage />} />
+          <Route path="/patrimonio" element={<PatrimonioPage />} />
+          <Route path="/importar" element={<ImportarCsvPage />} />
+          <Route path="/importar-ofx" element={<ImportarOfxPage />} />
+          <Route path="/relatorios" element={<RelatoriosPage />} />
+          <Route path="/configuracoes" element={<ConfiguracoesPage />} />
+          <Route path="/dados" element={<Navigate to="/configuracoes" replace />} />
+          <Route path="/ajuda" element={<AjudaPage />} />
+          <Route path="/design" element={<DesignPage />} />
+          <Route path="/atalhos" element={<AtalhosPage />} />
+          <Route path="*" element={<NaoEncontrada />} />
+        </Route>
+      </Routes>
+    </ArmazenamentoPersistenteProvider>
   );
 }
 

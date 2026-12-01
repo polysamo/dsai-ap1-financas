@@ -1,7 +1,11 @@
 import './ImportarOfxPage.css';
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { dataCorte } from '../domain/periodosConciliados';
+import { importacaoTemElegiveis } from '../domain/revisaoCategorias';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AcoesImportacaoExtrato } from '../components/AcoesImportacaoExtrato';
 import { OfxPrevia, type LinhaPreviaOfx } from '../components/OfxPrevia';
+import { SelecionarArquivoExtrato } from '../components/SelecionarArquivoExtrato';
 import { Alerta, Botao, Cartao, CampoSelect, EstadoVazio, TituloPagina } from '../components/ui';
 import { desfazerImportacao, sugerirCategoria, sugerirTags } from '../domain/csv';
 import { formatarData, hojeISO } from '../domain/date';
@@ -16,6 +20,7 @@ import {
   type ArquivoOfx,
   type SaldoOfx,
 } from '../domain/ofx';
+import type { AppState, Importacao } from '../domain/types';
 import { lerArquivoBuffer } from '../lib/download';
 import { useEstado, useStore } from '../state/store';
 
@@ -36,14 +41,13 @@ export function ImportarOfxPage() {
   const [contaId, setContaId] = useState('');
   const contaEfetiva = contasAtivas.some((c) => c.id === contaId) ? contaId : (contasAtivas[0]?.id ?? '');
   const [nomeArquivo, setNomeArquivo] = useState<string | null>(null);
+  const [revisaoArquivo, setRevisaoArquivo] = useState(0);
   const [arquivo, setArquivo] = useState<ArquivoOfx | null>(null);
   const [contaArquivo, setContaArquivo] = useState(0);
   const [selecao, setSelecao] = useState<Record<number, boolean>>({});
   const [categoriasEscolhidas, setCategoriasEscolhidas] = useState<Record<number, string>>({});
   const [erro, setErro] = useState<string | null>(null);
   const [resumo, setResumo] = useState<Resumo | null>(null);
-  const [arrastando, setArrastando] = useState(false);
-  const entrada = useRef<HTMLInputElement>(null);
 
   const ultimaImportacao = estado.importacoes[estado.importacoes.length - 1];
   const extrato = arquivo?.contas[contaArquivo] ?? null;
@@ -56,8 +60,7 @@ export function ImportarOfxPage() {
     setCategoriasEscolhidas({});
   };
 
-  const carregarArquivo = async (file: File | undefined) => {
-    if (!file) return;
+  const carregarArquivo = async (file: File) => {
     setErro(null);
     setResumo(null);
     const valido = validarArquivoOfx(file.name, file.size);
@@ -75,6 +78,7 @@ export function ImportarOfxPage() {
       }
       setArquivo(lido.valor);
       setNomeArquivo(file.name);
+      setRevisaoArquivo((v) => v + 1);
       setContaArquivo(0);
       setSelecao({});
       setCategoriasEscolhidas({});
@@ -87,11 +91,13 @@ export function ImportarOfxPage() {
   const linhas: LinhaPreviaOfx[] = useMemo(() => {
     if (!extrato) return [];
     const duplicadas = marcarDuplicatasOfx(extrato.transacoes, estado, contaEfetiva);
+    const corte = dataCorte(estado, contaEfetiva);
     return extrato.transacoes.map((l) => {
       const duplicata = duplicadas.get(l.indice);
       return {
         ...l,
         duplicata,
+        protegida: Boolean(!l.erro && l.data && corte && l.data <= corte && (!duplicata || selecao[l.indice])),
         selecionada: l.erro ? false : (selecao[l.indice] ?? !duplicata),
         categoriaId: l.erro ? undefined : (categoriasEscolhidas[l.indice] ?? sugerirCategoria(estado, l.descricao, l.tipo)),
       };
@@ -102,30 +108,22 @@ export function ImportarOfxPage() {
   const comErro = linhas.filter((l) => l.erro).length;
   const ignoradas = linhas.length - aImportar.length - comErro;
 
-  const confirmar = () => {
-    if (!extrato) return;
+  const criarLote = (s: AppState) => {
     const itens = aImportar.map((l) => ({
       data: l.data!,
       descricao: l.descricao,
       valor: l.valor,
       tipo: l.tipo,
       categoriaId: l.categoriaId ?? '',
-      tags: sugerirTags(estado, l.descricao, l.tipo),
+      tags: sugerirTags(s, l.descricao, l.tipo),
       fitid: l.fitid,
+      tipoOfx: l.tipoOfx,
     }));
-    let criada = '';
-    const r = store.aplicar((s) => {
-      const imp = importarOfx(s, contaEfetiva, itens, hojeISO());
-      if (!imp.ok) return imp;
-      criada = imp.valor.importacao.id;
-      return { ok: true, valor: imp.valor.estado };
-    });
-    if (!r.ok) {
-      setErro(r.erro);
-      return;
-    }
-    setErro(null);
-    setResumo({ importacaoId: criada, contaId: contaEfetiva, importadas: itens.length, ignoradas, comErro, saldoFinal: extrato.saldoFinal });
+    return importarOfx(s, contaEfetiva, itens, hojeISO());
+  };
+
+  const mostrarResumo = (importacao: Importacao) => {
+    setResumo({ importacaoId: importacao.id, contaId: contaEfetiva, importadas: importacao.transacaoIds.length, ignoradas, comErro, saldoFinal: extrato?.saldoFinal ?? null });
     reiniciar();
   };
 
@@ -134,12 +132,6 @@ export function ImportarOfxPage() {
     if (!r.ok) return setErro(r.erro);
     setErro(null);
     setResumo(null);
-  };
-
-  const soltar = (e: DragEvent) => {
-    e.preventDefault();
-    setArrastando(false);
-    void carregarArquivo(e.dataTransfer.files[0]);
   };
 
   const conferencia = resumo ? conferirSaldo(estado, resumo.contaId, resumo.saldoFinal) : null;
@@ -161,6 +153,11 @@ export function ImportarOfxPage() {
                 <Botao variante="secundario" onClick={() => desfazer(resumo.importacaoId)}>
                   Desfazer importação
                 </Botao>
+                {importacaoTemElegiveis(estado, resumo.importacaoId) ? (
+                  <Link to={`/revisar-categorias?lote=${resumo.importacaoId}`} className="ofx-pagina__link">
+                    Revisar categorias importadas
+                  </Link>
+                ) : null}
               </span>
             </Alerta>
             {conferencia?.situacao === 'conferido' ? (
@@ -200,32 +197,7 @@ export function ImportarOfxPage() {
                   </option>
                 ))}
               </CampoSelect>
-              <div
-                className={`ofx-pagina__soltar ${arrastando ? 'ofx-pagina__soltar--ativo' : ''}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setArrastando(true);
-                }}
-                onDragLeave={() => setArrastando(false)}
-                onDrop={soltar}
-              >
-                <p className="ofx-pagina__texto">Arraste um arquivo .ofx ou .qfx aqui ou</p>
-                <Botao variante="secundario" onClick={() => entrada.current?.click()}>
-                  Selecionar arquivo
-                </Botao>
-                <input
-                  ref={entrada}
-                  type="file"
-                  accept=".ofx,.qfx"
-                  aria-label="Arquivo OFX"
-                  className="ofx-pagina__oculto"
-                  onChange={(e) => {
-                    void carregarArquivo(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-                {nomeArquivo ? <p className="ofx-pagina__nota">Arquivo: {nomeArquivo}</p> : null}
-              </div>
+              <SelecionarArquivoExtrato formato="OFX" nomeArquivo={nomeArquivo} carregarArquivo={carregarArquivo} informarErro={setErro} />
             </div>
           </Cartao>
         )}
@@ -273,14 +245,17 @@ export function ImportarOfxPage() {
                 onSelecionar={(i, v) => setSelecao((s) => ({ ...s, [i]: v }))}
                 onCategoria={(i, c) => setCategoriasEscolhidas((s) => ({ ...s, [i]: c }))}
               />
-              <div className="ofx-pagina__acoes">
-                <Botao disabled={aImportar.length === 0} onClick={confirmar}>
-                  {aImportar.length === 1 ? 'Importar 1 transação' : `Importar ${aImportar.length} transações`}
-                </Botao>
-                <Botao variante="secundario" onClick={reiniciar}>
-                  Cancelar
-                </Botao>
-              </div>
+              <AcoesImportacaoExtrato
+                key={JSON.stringify([revisaoArquivo, contaEfetiva, contaArquivo])}
+                className="ofx-pagina__acoes"
+                contaId={contaEfetiva}
+                linhas={linhas}
+                criarLote={criarLote}
+                saldoFinal={extrato.saldoFinal}
+                informarErro={setErro}
+                onImportado={mostrarResumo}
+                onCancelar={reiniciar}
+              />
             </Cartao>
           </>
         ) : null}
@@ -294,6 +269,11 @@ export function ImportarOfxPage() {
               <Botao variante="secundario" onClick={() => desfazer(ultimaImportacao.id)}>
                 Desfazer importação
               </Botao>
+              {importacaoTemElegiveis(estado, ultimaImportacao.id) ? (
+                <Link to={`/revisar-categorias?lote=${ultimaImportacao.id}`} className="ofx-pagina__link">
+                  Revisar categorias importadas
+                </Link>
+              ) : null}
             </div>
           </Cartao>
         ) : null}

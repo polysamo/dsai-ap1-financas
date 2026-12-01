@@ -57,9 +57,9 @@ function SemGastos({ desafio, estado, hoje }: { desafio: DesafioSemGastos; estad
       <Barra percentual={p.percentual} rotulo={`Progresso de ${desafio.nome}`} />
       {p.quebras.length > 0 ? (
         <ul className="desafio__quebras" aria-label={`Despesas que quebraram ${desafio.nome}`}>
-          {p.quebras.map((t) => (
-            <li key={t.id}>
-              {formatarData(t.data)} · {t.descricao || nomeCompleto(estado.categorias, t.categoriaId)} · {formatarMoeda(t.valor)}
+          {p.quebras.map(({ transacao, valor, categorias }) => (
+            <li key={transacao.id}>
+              {formatarData(transacao.data)} · {transacao.descricao || categorias.map((id) => nomeCompleto(estado.categorias, id)).join(', ')} · {formatarMoeda(valor)}
             </li>
           ))}
         </ul>

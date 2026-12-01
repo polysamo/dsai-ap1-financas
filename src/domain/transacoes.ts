@@ -1,8 +1,11 @@
 import { filhasDe, paiEfetivo, validarPai } from './subcategorias';
 import { efeitoTransacao } from './contas';
+import { partesPorCategoria, podeDividirDespesa } from './categoriasDaTransacao';
+import { bloqueioEdicaoTransacao, bloqueioPeriodo } from './periodosConciliados';
 import { dataValida } from './date';
 import { novoId, proximoTempo } from './id';
 import { normalizarTag, validarTags } from './tags';
+import { bloqueioEdicaoVinculoAgenda, bloqueioVinculoAgenda } from './vinculosAgenda';
 import {
   falha,
   ok,
@@ -10,6 +13,7 @@ import {
   type Categoria,
   type Centavos,
   type DataISO,
+  type ParteCategoria,
   type Resultado,
   type TipoMovimento,
   type Transacao,
@@ -26,6 +30,7 @@ export interface DadosTransacao {
   data: DataISO;
   descricao: string;
   tags?: string[];
+  partesCategoria?: ParteCategoria[];
 }
 
 /** Guarda `tags` só quando há alguma, para que a ausência signifique "sem tags". */
@@ -36,21 +41,51 @@ export function comTags<T extends { tags?: string[] }>(t: T): T {
   return resto as T;
 }
 
+function validarCategoriasTransacao(estado: AppState, dados: DadosTransacao, existente?: Transacao): Resultado<string> {
+  const partes = dados.partesCategoria;
+  if (partes && (!podeDividirDespesa(estado, dados.tipo, existente) || partes.length < 2)) {
+    return falha('Divida uma despesa avulsa entre pelo menos duas categorias.', 'partesCategoria');
+  }
+
+  const categoriasAnteriores = existente ? partesPorCategoria(existente) : [];
+  const selecionadas = new Set<string>();
+  let soma = 0;
+  for (const [i, parte] of partesPorCategoria(dados).entries()) {
+    const campoCategoria = partes ? `categoriaParte-${i}` : 'categoriaId';
+    const categoria = estado.categorias.find((c) => c.id === parte.categoriaId);
+    if (!categoria) return falha('Selecione uma categoria.', campoCategoria);
+    if (categoria.tipo !== dados.tipo) return falha(`A categoria deve ser de ${dados.tipo}.`, campoCategoria);
+    if (categoria.arquivada && !categoriasAnteriores.some((item) => item.categoriaId === categoria.id)) {
+      return falha('Esta categoria está arquivada.', campoCategoria);
+    }
+    if (selecionadas.has(categoria.id)) return falha('Escolha uma categoria diferente para cada parte.', campoCategoria);
+    if (!Number.isSafeInteger(parte.valor) || parte.valor <= 0) {
+      return falha('Informe um valor válido maior que zero.', partes ? `valorParte-${i}` : 'valor');
+    }
+    selecionadas.add(categoria.id);
+    soma += parte.valor;
+  }
+  if (soma !== dados.valor) return falha('A soma das partes deve ser igual ao valor da compra.', 'partesCategoria');
+  return ok(partes?.[0].categoriaId ?? dados.categoriaId);
+}
+
 export function validarTransacao(estado: AppState, dados: DadosTransacao, existente?: Transacao): Resultado<DadosTransacao> {
   const conta = estado.contas.find((c) => c.id === dados.contaId);
   if (!conta) return falha('Selecione uma conta.', 'contaId');
   if (conta.arquivada && existente?.contaId !== conta.id) return falha('Esta conta está arquivada.', 'contaId');
-  if (!Number.isInteger(dados.valor) || dados.valor <= 0) return falha('O valor deve ser maior que zero.', 'valor');
+  if (!Number.isSafeInteger(dados.valor) || dados.valor <= 0) return falha('O valor deve ser maior que zero.', 'valor');
   if (!dataValida(dados.data)) return falha('Informe uma data válida.', 'data');
-  const categoria = estado.categorias.find((c) => c.id === dados.categoriaId);
-  if (!categoria) return falha('Selecione uma categoria.', 'categoriaId');
-  if (categoria.tipo !== dados.tipo) return falha(`A categoria deve ser de ${dados.tipo}.`, 'categoriaId');
-  if (categoria.arquivada && existente?.categoriaId !== categoria.id) return falha('Esta categoria está arquivada.', 'categoriaId');
+  const categoria = validarCategoriasTransacao(estado, dados, existente);
+  if (!categoria.ok) return categoria;
   const descricao = dados.descricao.trim();
   if (descricao.length > DESCRICAO_MAX) return falha(`A descrição deve ter no máximo ${DESCRICAO_MAX} caracteres.`, 'descricao');
   const tags = validarTags(dados.tags);
   if (!tags.ok) return tags;
-  return ok({ ...dados, descricao, tags: tags.valor });
+  const bloqueio = existente
+    ? bloqueioEdicaoVinculoAgenda(estado, existente, dados) ?? bloqueioEdicaoTransacao(estado, existente, dados)
+    : bloqueioPeriodo(estado, dados.contaId, dados.data);
+  if (bloqueio) return falha(bloqueio);
+  return ok({ ...dados, categoriaId: categoria.valor, descricao, tags: tags.valor });
 }
 
 export function criarTransacao(estado: AppState, dados: DadosTransacao): Resultado<AppState> {
@@ -65,11 +100,16 @@ export function editarTransacao(estado: AppState, id: string, dados: DadosTransa
   if (!atual) return falha('Transação não encontrada.');
   const v = validarTransacao(estado, dados, atual);
   if (!v.ok) return v;
-  return ok({ ...estado, transacoes: estado.transacoes.map((t) => (t.id === id ? comTags({ ...t, ...v.valor }) : t)) });
+  const { partesCategoria: _partesAnteriores, ...demaisDados } = atual;
+  const editada = comTags({ ...demaisDados, ...v.valor });
+  return ok({ ...estado, transacoes: estado.transacoes.map((t) => (t.id === id ? editada : t)) });
 }
 
 export function excluirTransacao(estado: AppState, id: string): Resultado<AppState> {
-  if (!estado.transacoes.some((t) => t.id === id)) return falha('Transação não encontrada.');
+  const atual = estado.transacoes.find((t) => t.id === id);
+  if (!atual) return falha('Transação não encontrada.');
+  const bloqueio = bloqueioVinculoAgenda(estado, id) ?? bloqueioPeriodo(estado, atual.contaId, atual.data);
+  if (bloqueio) return falha(bloqueio);
   return ok({ ...estado, transacoes: estado.transacoes.filter((t) => t.id !== id) });
 }
 
@@ -101,7 +141,7 @@ export function filtrarTransacoes(transacoes: Transacao[], f: FiltrosTransacoes)
       (!f.de || t.data >= f.de) &&
       (!f.ate || t.data <= f.ate) &&
       (!f.contaId || t.contaId === f.contaId) &&
-      (!f.categoriaId || t.categoriaId === f.categoriaId) &&
+      (!f.categoriaId || partesPorCategoria(t).some((parte) => parte.categoriaId === f.categoriaId)) &&
       (!f.tipo || t.tipo === f.tipo) &&
       (!texto || normalizarTexto(t.descricao).includes(texto)) &&
       (!tag || (t.tags ?? []).includes(tag)),
@@ -180,7 +220,7 @@ export function arquivarCategoria(estado: AppState, id: string, arquivada = true
 }
 
 export function categoriaEmUso(estado: AppState, id: string): boolean {
-  return estado.transacoes.some((t) => t.categoriaId === id) || estado.recorrencias.some((r) => r.categoriaId === id);
+  return estado.transacoes.some((t) => partesPorCategoria(t).some((parte) => parte.categoriaId === id)) || estado.recorrencias.some((r) => r.categoriaId === id);
 }
 
 /**
@@ -200,7 +240,19 @@ export function excluirCategoria(estado: AppState, id: string, destinoId?: strin
     if (!destino || destino.id === id || destino.tipo !== categoria.tipo || destino.arquivada) {
       return falha('Escolha uma categoria de destino ativa do mesmo tipo.', 'destino');
     }
-    transacoes = transacoes.map((t) => (t.categoriaId === id ? { ...t, categoriaId: destinoId } : t));
+    transacoes = transacoes.map((t) => {
+      if (!t.partesCategoria) return t.categoriaId === id ? { ...t, categoriaId: destinoId } : t;
+      if (!t.partesCategoria.some((parte) => parte.categoriaId === id)) return t;
+
+      const valores = new Map<string, Centavos>();
+      for (const parte of t.partesCategoria) {
+        const categoriaId = parte.categoriaId === id ? destinoId : parte.categoriaId;
+        valores.set(categoriaId, (valores.get(categoriaId) ?? 0) + parte.valor);
+      }
+      const partes = [...valores].map(([categoriaId, valor]) => ({ categoriaId, valor }));
+      const { partesCategoria: _partesAnteriores, ...demaisDados } = t;
+      return { ...demaisDados, categoriaId: partes[0].categoriaId, ...(partes.length > 1 ? { partesCategoria: partes } : {}) };
+    });
     recorrencias = recorrencias.map((r) => (r.categoriaId === id ? { ...r, categoriaId: destinoId } : r));
   }
   return ok({

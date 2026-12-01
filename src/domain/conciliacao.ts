@@ -1,9 +1,10 @@
 import { ID_OUTROS_DESPESA, ID_OUTROS_RECEITA } from '../data/categoriasPadrao';
-import { efeitoTransacao } from './contas';
+import { efeitoTransacao, ordenarContas, saldoConta, saldoContaAte } from './contas';
+import { dataCorte } from './periodosConciliados';
 import { dataValida, diasEntre } from './date';
 import { novoId, proximoTempo } from './id';
 import { parseValor } from './money';
-import { falha, ok, type AppState, type Centavos, type DataISO, type Resultado, type Transacao } from './types';
+import { falha, ok, type AppState, type Centavos, type Conta, type DataISO, type Resultado, type Transacao } from './types';
 
 export const DESCRICAO_AJUSTE = 'Ajuste de conciliação';
 export const TOLERANCIA_PADRAO = 2;
@@ -49,12 +50,49 @@ export function rascunhoDaConta(estado: AppState, contaId: string): Rascunho {
 export function historicoConta(estado: AppState, contaId: string): Conciliacao[] {
   return lista(estado)
     .fechadas.filter((c) => c.contaId === contaId)
-    .sort((a, b) => b.criadaEm - a.criadaEm);
+    .sort((a, b) => b.data.localeCompare(a.data) || b.criadaEm - a.criadaEm);
 }
 
-/** Verdadeiro quando a transação pertence a uma conciliação fechada (não pode ser editada nem excluída). */
+export function contasConciliaveis(contas: Conta[]): Conta[] {
+  return ordenarContas(contas.filter((conta) => !conta.arquivada && conta.tipo !== 'cartao'));
+}
+
+type StatusConciliacao = { conta: Conta } & (
+  | { extrato: null }
+  | { extrato: Conciliacao; saldoDivergente: boolean; temPendenciasPosteriores: boolean }
+);
+
+export function statusConciliacaoPorConta(estado: AppState): StatusConciliacao[] {
+  return contasConciliaveis(estado.contas).map((conta): StatusConciliacao => {
+    const historico = historicoConta(estado, conta.id);
+    const extrato = historico[0] ?? null;
+    if (extrato === null) return { conta, extrato };
+
+    const transacoes = estado.transacoes.filter((t) => t.contaId === conta.id);
+    const transferencias = (estado.transferencias ?? []).filter(
+      (t) => t.contaOrigemId === conta.id || t.contaDestinoId === conta.id,
+    );
+    const pagamentosFatura = estado.pagamentosFatura.filter(
+      (p) => p.contaOrigemId === conta.id || p.contaCartaoId === conta.id,
+    );
+    const saldoNaData = saldoContaAte(estado, conta.id, extrato.data);
+
+    const conciliadas = new Set(historico.flatMap((fechamento) => fechamento.transacaoIds));
+    const temPendenciasPosteriores =
+      transacoes.some((t) => t.data > extrato.data && !conciliadas.has(t.id)) ||
+      transferencias.some((t) => t.data > extrato.data) ||
+      pagamentosFatura.some((p) => p.contaOrigemId === conta.id && p.data > extrato.data);
+
+    return { conta, extrato, saldoDivergente: saldoNaData !== extrato.saldoExtrato, temPendenciasPosteriores };
+  });
+}
+
+/** Verdadeiro quando o movimento financeiro está no período protegido da conta. */
 export function transacaoBloqueada(estado: AppState, id: string): boolean {
-  return lista(estado).fechadas.some((c) => c.transacaoIds.includes(id));
+  const transacao = estado.transacoes.find((t) => t.id === id);
+  if (!transacao) return false;
+  const corte = dataCorte(estado, transacao.contaId);
+  return corte !== undefined && transacao.data <= corte;
 }
 
 export interface ResumoConciliacao {
@@ -62,34 +100,44 @@ export interface ResumoConciliacao {
   saldoCalculado: Centavos;
   /** Extrato menos conciliado; null enquanto o saldo do extrato não for informado. */
   diferenca: Centavos | null;
-  /** Transações elegíveis (da conta, até a data do extrato, não conciliadas). */
+  /** Transações da conta após o corte anterior e até a data do extrato. */
   elegiveis: Transacao[];
   marcadas: Transacao[];
   pendentes: Transacao[];
+  outrosMovimentos: { id: string; data: DataISO; descricao: string; valor: Centavos }[];
 }
 
 const porData = (a: Transacao, b: Transacao) => a.data.localeCompare(b.data) || a.criadaEm - b.criadaEm || a.id.localeCompare(b.id);
 
 export function calcularConciliacao(estado: AppState, contaId: string, rascunho: Rascunho): ResumoConciliacao {
-  const conta = estado.contas.find((c) => c.id === contaId);
+  const corte = dataCorte(estado, contaId);
   const dataOk = dataValida(rascunho.data);
-  const conciliadasIds = new Set(lista(estado).fechadas.flatMap((c) => c.transacaoIds));
-  const daConta = estado.transacoes.filter((t) => t.contaId === contaId);
-  const elegiveis = daConta.filter((t) => !conciliadasIds.has(t.id) && (!dataOk || t.data <= rascunho.data)).sort(porData);
-  const idsElegiveis = new Set(elegiveis.map((t) => t.id));
-  const marcadasIds = new Set(rascunho.marcadas.filter((id) => idsElegiveis.has(id)));
+  const ateExtrato = (movimento: { data: DataISO }) => !dataOk || movimento.data <= rascunho.data;
+  const elegiveis = estado.transacoes
+    .filter((t) => t.contaId === contaId && (!corte || t.data > corte) && ateExtrato(t))
+    .sort(porData);
+  const marcadasIds = new Set(rascunho.marcadas);
   const marcadas = elegiveis.filter((t) => marcadasIds.has(t.id));
   const pendentes = elegiveis.filter((t) => !marcadasIds.has(t.id));
+  const saldoCalculado = saldoConta(estado, contaId);
+  const saldoAteExtrato = dataOk ? saldoContaAte(estado, contaId, rascunho.data) : saldoCalculado;
+  const saldoConciliado = saldoAteExtrato - pendentes.reduce((s, t) => s + efeitoTransacao(t), 0);
+  const transferencias = (estado.transferencias ?? [])
+    .filter((t) => ateExtrato(t) && (t.contaOrigemId === contaId || t.contaDestinoId === contaId))
+    .map((t) => ({
+      id: t.id,
+      data: t.data,
+      descricao: t.contaOrigemId === contaId ? 'Transferência enviada' : 'Transferência recebida',
+      valor: t.contaOrigemId === contaId ? -t.valor : t.valor,
+    }));
   const pagamentos = estado.pagamentosFatura
-    .filter((p) => p.contaOrigemId === contaId && (!dataOk || p.data <= rascunho.data))
-    .reduce((s, p) => s - p.valor, 0);
-  const jaConciliadas = daConta.filter((t) => conciliadasIds.has(t.id)).reduce((s, t) => s + efeitoTransacao(t), 0);
-  const base = conta?.saldoInicial ?? 0;
-  const saldoConciliado = base + pagamentos + jaConciliadas + marcadas.reduce((s, t) => s + efeitoTransacao(t), 0);
-  const saldoCalculado =
-    base +
-    daConta.reduce((s, t) => s + efeitoTransacao(t), 0) +
-    estado.pagamentosFatura.reduce((s, p) => s + (p.contaOrigemId === contaId ? -p.valor : 0) + (p.contaCartaoId === contaId ? p.valor : 0), 0);
+    .filter((p) => ateExtrato(p) && (p.contaOrigemId === contaId || p.contaCartaoId === contaId))
+    .map((p) => ({
+      id: p.id,
+      data: p.data,
+      descricao: 'Pagamento de fatura',
+      valor: p.contaOrigemId === contaId ? -p.valor : p.valor,
+    }));
   return {
     saldoConciliado,
     saldoCalculado,
@@ -97,6 +145,7 @@ export function calcularConciliacao(estado: AppState, contaId: string, rascunho:
     elegiveis,
     marcadas,
     pendentes,
+    outrosMovimentos: [...transferencias, ...pagamentos].sort((a, b) => a.data.localeCompare(b.data)),
   };
 }
 
@@ -127,8 +176,8 @@ export function validarRascunho(estado: AppState, contaId: string, r: Rascunho):
   if (!c.ok) return c;
   if (!dataValida(r.data)) return falha('Informe uma data válida para o extrato.', 'data');
   if (r.saldoExtrato === null || !Number.isSafeInteger(r.saldoExtrato)) return falha('Informe o saldo do extrato.', 'saldoExtrato');
-  const ultima = historicoConta(estado, contaId)[0];
-  if (ultima && r.data < ultima.data) return falha('A data não pode ser anterior à da última conciliação da conta.', 'data');
+  const corte = dataCorte(estado, contaId);
+  if (corte && r.data <= corte) return falha('A data do extrato deve ser posterior à da última conciliação da conta.', 'data');
   return ok({ data: r.data, saldoExtrato: r.saldoExtrato });
 }
 
@@ -141,6 +190,7 @@ export function fecharConciliacao(estado: AppState, contaId: string, opcoes: { a
   const v = validarRascunho(estado, contaId, rascunho);
   if (!v.ok) return v;
   const resumo = calcularConciliacao(estado, contaId, rascunho);
+  if (resumo.pendentes.length > 0) return falha('Confira todas as transações pendentes antes de fechar a conciliação.');
   const diferenca = resumo.diferenca ?? 0;
   if (diferenca !== 0 && !opcoes.ajustar) {
     return falha('A diferença deve ser zero para fechar a conciliação. Marque as transações que faltam ou feche com ajuste.');
@@ -159,7 +209,6 @@ export function fecharConciliacao(estado: AppState, contaId: string, opcoes: { a
     ];
     ids.push(ajusteId);
   }
-  if (ids.length === 0) return falha('Marque ao menos uma transação para conciliar.');
   const atual = lista(estado);
   const { [contaId]: _r, ...rascunhos } = atual.rascunhos;
   void _r;

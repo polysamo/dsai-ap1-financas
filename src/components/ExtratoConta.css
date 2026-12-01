@@ -1,0 +1,39 @@
+.contas-extrato {
+  min-width: 0;
+}
+
+.contas-extrato__filtros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--esp-3);
+}
+
+.contas-extrato__filtros input,
+.contas-extrato__filtros select {
+  min-width: 0;
+}
+
+.contas-extrato__abertura {
+  padding: var(--esp-3) 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.contas-extrato__abertura dt,
+.contas-extrato__nota {
+  color: var(--cor-texto-mudo);
+  font-size: var(--texto-sm);
+}
+
+.contas-extrato__abertura dd {
+  font-size: var(--texto-xl);
+  font-weight: var(--peso-semibold);
+}
+
+.contas-extrato__descricao {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.contas-extrato__valor {
+  white-space: nowrap;
+}

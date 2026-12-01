@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ConferenciaFaturaCsv } from '../components/ConferenciaFaturaCsv';
 import { CompraParceladaForm } from '../components/CompraParceladaForm';
+import { VoltarFechamento } from '../components/VoltarFechamento';
 import { LimiteCartaoBarra } from '../components/LimiteCartaoBarra';
 import { PagamentoFaturaForm } from '../components/PagamentoFaturaForm';
 import { Alerta, Botao, CampoSelect, CampoTexto, Cartao, EstadoVazio, TituloPagina, Valor } from '../components/ui';
@@ -9,7 +11,7 @@ import { EmptyState } from '../components/EmptyState';
 import {
   cartoesAtivos,
   cicloFatura,
-  criarCompraParcelada,
+
   excluirPagamento,
   limiteCartao,
   mesFaturaAberta,
@@ -34,7 +36,8 @@ export function CartoesPage() {
   const estado = useEstado();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const [gaveta, setGaveta] = useState<'pagamento' | 'compra' | null>(null);
+  const [gaveta, setGaveta] = useState<'pagamento' | 'pagamento-com-pendencias' | { cartaoId: string } | null>(null);
+  const [conferencia, setConferencia] = useState<{ contexto: string; temEscolhas: boolean } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const hoje = hojeISO();
 
@@ -45,17 +48,39 @@ export function CartoesPage() {
 
   const resumo = useMemo(() => (escolhido ? resumoFatura(estado, escolhido, mes, hoje) : null), [estado, escolhido, mes, hoje]);
   const limite = useMemo(() => (escolhido ? limiteCartao(estado, escolhido) : null), [estado, escolhido]);
+  const ciclo = escolhido?.cartao ? cicloFatura(escolhido.cartao, mes) : null;
+  const contexto = JSON.stringify([escolhido?.id, mes, ciclo?.inicio, ciclo?.fim]);
   const categorias = new Map(estado.categorias.map((c) => [c.id, c.nome]));
   const pagamentos = estado.pagamentosFatura.filter((p) => escolhido && p.contaCartaoId === escolhido.id && p.mesFatura === mes);
   const contasOrigem = estado.contas.filter((c) => !c.arquivada && c.tipo !== 'cartao');
   const nomeConta = new Map(estado.contas.map((c) => [c.id, c.nome]));
 
-  const navegar = (parcial: Record<string, string>) => setParams({ ...(escolhido ? { cartao: escolhido.id } : {}), mes, ...parcial }, { replace: true });
+  const retorno = params.get('retorno');
+  const mesFechamento = params.get('mesFechamento');
+  const extras = {
+    ...(retorno ? { retorno } : {}),
+    ...(mesFechamento ? { mesFechamento } : {}),
+  };
+  const navegar = (parcial: Record<string, string>) => setParams({
+    ...extras,
+    ...(escolhido ? { cartao: escolhido.id } : {}),
+    mes,
+    ...parcial,
+  }, { replace: true });
+
+  const fecharCompra = () => setGaveta(null);
+  const gavetaCompra = gaveta && typeof gaveta === 'object' ? (
+    <Drawer aberto titulo="Compra parcelada" onFechar={fecharCompra}>
+      <CompraParceladaForm key={gaveta.cartaoId} contaId={gaveta.cartaoId} onConcluir={fecharCompra} />
+    </Drawer>
+  ) : null;
 
   if (!escolhido) {
     return (
       <div>
+        {gavetaCompra}
         <TituloPagina>Cartões</TituloPagina>
+        <VoltarFechamento />
         <EmptyState
           titulo="Nenhum cartão de crédito"
           descricao="Cartão é um tipo de conta: crie uma conta do tipo cartão de crédito para acompanhar faturas, limite e parcelas."
@@ -68,11 +93,18 @@ export function CartoesPage() {
 
   return (
     <div>
+      {gavetaCompra}
       <TituloPagina
         acoes={
           escolhido.cartao ? (
             <>
-              <Botao variante="secundario" onClick={() => setGaveta('compra')}>Compra parcelada</Botao>
+              <Botao
+                variante="secundario"
+                aria-expanded={conferencia !== null}
+                aria-controls={conferencia ? 'conferencia-fatura-csv' : undefined}
+                onClick={() => setConferencia((atual) => atual ? null : { contexto, temEscolhas: false })}
+              >Conferir CSV</Botao>
+              <Botao variante="secundario" onClick={() => setGaveta({ cartaoId: escolhido.id })}>Compra parcelada</Botao>
               {resumo && resumo.restante > 0 ? <Botao onClick={() => setGaveta('pagamento')}>Pagar fatura</Botao> : null}
             </>
           ) : undefined
@@ -80,11 +112,12 @@ export function CartoesPage() {
       >
         Cartões
       </TituloPagina>
+      <VoltarFechamento />
       <div className="cartoes">
         {erro ? <Alerta>{erro}</Alerta> : null}
         <Cartao>
           <div className="cartoes__seletor">
-            <CampoSelect label="Cartão" value={escolhido.id} onChange={(e) => setParams({ cartao: e.target.value })}>
+            <CampoSelect label="Cartão" value={escolhido.id} onChange={(e) => setParams({ ...extras, cartao: e.target.value })}>
               {cartoes.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nome}
@@ -94,7 +127,7 @@ export function CartoesPage() {
           </div>
         </Cartao>
 
-        {!escolhido.cartao || !resumo || !limite ? (
+        {!escolhido.cartao || !ciclo || !resumo || !limite ? (
           <EstadoVazio titulo="Cartão sem ciclo configurado" acao={<Link to="/contas" className="cartoes__link">Configurar em Contas</Link>}>
             Edite a conta "{escolhido.nome}" e informe o dia de fechamento, o dia de vencimento e o limite.
           </EstadoVazio>
@@ -126,6 +159,21 @@ export function CartoesPage() {
               </div>
             </Cartao>
 
+            {conferencia ? (
+              <ConferenciaFaturaCsv
+                key={contexto}
+                cartao={escolhido}
+                mes={mes}
+                ciclo={ciclo}
+                resumo={resumo}
+                categorias={estado.categorias}
+                avisoContexto={conferencia.contexto !== contexto && conferencia.temEscolhas}
+                onEscolhas={(temEscolhas) => setConferencia({ contexto, temEscolhas })}
+                onCancelar={() => setConferencia(null)}
+                onPagar={(pendencias) => setGaveta(pendencias ? 'pagamento-com-pendencias' : 'pagamento')}
+              />
+            ) : null}
+
             <Cartao
               titulo={`Fatura de ${nomeMes(mes)}`}
               acoes={
@@ -135,7 +183,7 @@ export function CartoesPage() {
               }
             >
               <p className="cartoes__ciclo" data-testid="ciclo">
-                Ciclo de {formatarData(cicloFatura(escolhido.cartao, mes).inicio)} a {formatarData(cicloFatura(escolhido.cartao, mes).fim)} · vence em{' '}
+                Ciclo de {formatarData(ciclo.inicio)} a {formatarData(ciclo.fim)} · vence em{' '}
                 <span data-testid="vencimento">{formatarData(resumo.vencimento)}</span>
               </p>
               <dl className="cartoes__fatura-resumo">
@@ -161,7 +209,7 @@ export function CartoesPage() {
                       <span className="cartoes__item-texto">
                         <span className="cartoes__item-titulo">{t.descricao || 'Sem descrição'}</span>
                         <span className="cartoes__item-detalhe">
-                          {formatarData(t.data)} · {categorias.get(t.categoriaId) ?? 'Sem categoria'}
+                          {formatarData(t.data)} · {t.partesCategoria ? 'Categorias divididas' : (categorias.get(t.categoriaId) ?? 'Sem categoria')}
                         </span>
                       </span>
                       <Valor centavos={t.tipo === 'despesa' ? -t.valor : t.valor} texto={formatarMoeda(t.tipo === 'despesa' ? -t.valor : t.valor)} />
@@ -183,7 +231,10 @@ export function CartoesPage() {
                       <Botao
                         variante="secundario"
                         aria-label={`Excluir pagamento de ${formatarData(p.data)}`}
-                        onClick={() => setErro(store.aplicar((s) => excluirPagamento(s, p.id)).ok ? null : 'Não foi possível excluir o pagamento.')}
+                        onClick={() => {
+                          const r = store.aplicar((s) => excluirPagamento(s, p.id));
+                          setErro(r.ok ? null : r.erro);
+                        }}
                       >
                         Excluir
                       </Botao>
@@ -194,7 +245,10 @@ export function CartoesPage() {
               {resumo.restante > 0 ? null : <p className="cartoes__texto-mudo">Não há valor a pagar nesta fatura.</p>}
             </Cartao>
 
-            <Drawer aberto={gaveta === 'pagamento' && resumo.restante > 0} titulo="Pagar fatura" onFechar={() => setGaveta(null)}>
+            <Drawer aberto={(gaveta === 'pagamento' || gaveta === 'pagamento-com-pendencias') && resumo.restante > 0} titulo="Pagar fatura" onFechar={() => setGaveta(null)}>
+              {gaveta === 'pagamento-com-pendencias' ? (
+                <Alerta tipo="aviso">A conferência ainda tem pendências. Confira o restante registrado antes de pagar.</Alerta>
+              ) : null}
               <PagamentoFaturaForm
                 key={`${escolhido.id}-${mes}-${resumo.restante}`}
                 contaCartaoId={escolhido.id}
@@ -208,17 +262,7 @@ export function CartoesPage() {
                 }}
               />
             </Drawer>
-            <Drawer aberto={gaveta === 'compra'} titulo="Compra parcelada" onFechar={() => setGaveta(null)}>
-              <CompraParceladaForm
-                contaId={escolhido.id}
-                categorias={estado.categorias}
-                onSalvar={(dados) => {
-                  const r = store.aplicar((s) => criarCompraParcelada(s, dados));
-                  if (r.ok) setGaveta(null);
-                  return r;
-                }}
-              />
-            </Drawer>
+
           </>
         )}
       </div>

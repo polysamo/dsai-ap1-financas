@@ -1,5 +1,7 @@
 import { dataValida } from './date';
+import { bloqueioEdicaoTransacao, bloqueioPeriodo } from './periodosConciliados';
 import { TAGS_MAX, validarTags } from './tags';
+import { bloqueioEdicaoVinculoAgenda, bloqueioVinculoAgenda } from './vinculosAgenda';
 import { totaisTransacoes, type TotaisTransacoes } from './transacoes';
 import { falha, ok, type AppState, type DataISO, type Resultado, type Transacao } from './types';
 
@@ -37,6 +39,8 @@ export function restringirSelecao(ids: ReadonlySet<string>, visiveis: Transacao[
   return new Set([...ids].filter((id) => permitidos.has(id)));
 }
 
+const DESPESA_DIVIDIDA = 'despesa dividida entre categorias';
+
 const ehParcelaDeCartao = (estado: AppState, t: Transacao) =>
   t.parcela !== undefined && estado.contas.find((c) => c.id === t.contaId)?.tipo === 'cartao';
 
@@ -70,6 +74,7 @@ function validarAlteracao(estado: AppState, alteracao: AlteracaoLote): Resultado
 function alterar(estado: AppState, t: Transacao, alteracao: AlteracaoLote): Transacao | string {
   switch (alteracao.tipo) {
     case 'categoria': {
+      if (t.partesCategoria) return DESPESA_DIVIDIDA;
       const cat = estado.categorias.find((c) => c.id === alteracao.categoriaId)!;
       if (cat.tipo !== t.tipo) return `a categoria é de ${cat.tipo} e a transação é ${t.tipo}`;
       return { ...t, categoriaId: cat.id };
@@ -108,21 +113,34 @@ export function aplicarLote(estado: AppState, ids: ReadonlySet<string>, alteraca
       puladas.push({ id: t.id, motivo: r });
       return t;
     }
+    const bloqueio = bloqueioEdicaoVinculoAgenda(estado, t, r) ?? bloqueioEdicaoTransacao(estado, t, r);
+    if (bloqueio) {
+      puladas.push({ id: t.id, motivo: bloqueio });
+      return t;
+    }
     alteradas++;
     return r;
   });
   if (alteradas === 0) {
     const motivo = puladas[0]?.motivo ?? 'transações não encontradas';
-    return falha(`Nenhuma transação pôde ser alterada: ${motivo}.`);
+    const temDivididas = puladas.some((p) => p.motivo === DESPESA_DIVIDIDA);
+    return falha(temDivididas ? mensagemLote({ alteradas, puladas }) : `Nenhuma transação pôde ser alterada: ${motivo}.`);
   }
   return ok({ estado: { ...estado, transacoes }, alteradas, puladas });
 }
 
 export function excluirLote(estado: AppState, ids: ReadonlySet<string>): Resultado<ResultadoLote> {
-  const restantes = estado.transacoes.filter((t) => !ids.has(t.id));
+  const puladas: Pulada[] = [];
+  const restantes = estado.transacoes.filter((t) => {
+    if (!ids.has(t.id)) return true;
+    const motivo = bloqueioVinculoAgenda(estado, t.id) ?? bloqueioPeriodo(estado, t.contaId, t.data);
+    if (!motivo) return false;
+    puladas.push({ id: t.id, motivo });
+    return true;
+  });
   const removidas = estado.transacoes.length - restantes.length;
-  if (removidas === 0) return falha('Selecione ao menos uma transação.');
-  return ok({ estado: { ...estado, transacoes: restantes }, alteradas: removidas, puladas: [] });
+  if (removidas === 0) return falha(puladas[0]?.motivo ?? 'Selecione ao menos uma transação.');
+  return ok({ estado: { ...estado, transacoes: restantes }, alteradas: removidas, puladas });
 }
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;

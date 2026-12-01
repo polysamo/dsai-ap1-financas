@@ -1,0 +1,32 @@
+.extrato-arquivo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-2);
+  padding: var(--esp-4);
+  border: 2px dashed var(--cor-borda-forte);
+  border-radius: var(--raio-pequeno);
+  text-align: center;
+  font-size: var(--texto-sm);
+}
+
+.extrato-arquivo--ativo {
+  border-color: var(--cor-foco);
+  background: var(--cor-primaria-suave);
+}
+
+.extrato-arquivo__texto { margin: 0; color: var(--cor-texto-suave); }
+.extrato-arquivo__nome { margin: 0; font-size: var(--texto-xs); color: var(--cor-texto-suave); overflow-wrap: anywhere; }
+
+.extrato-arquivo__entrada {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.extrato-arquivo__botao { position: relative; }

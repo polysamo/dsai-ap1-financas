@@ -76,7 +76,7 @@ describe('layout: sidebar e grupos', () => {
     const espiao = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('cheio');
     });
-    expect(() => gravarLayout({ recolhida: true, gruposFechados: [] }, localStorage)).not.toThrow();
+    expect(() => gravarLayout({ recolhida: true, gruposFechados: [], ocultos: [] }, localStorage)).not.toThrow();
     espiao.mockRestore();
   });
 
@@ -124,7 +124,7 @@ describe('layout: celular', () => {
     const aoBuscar = vi.fn();
     render(
       <MemoryRouter>
-        <BarraInferior aoBuscar={aoBuscar} />
+        <BarraInferior aoBuscar={aoBuscar} aoPersonalizar={vi.fn()} ocultos={[]} />
       </MemoryRouter>,
     );
     const barra = screen.getByRole('navigation', { name: 'Principal' });

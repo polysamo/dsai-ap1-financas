@@ -49,6 +49,11 @@ export interface Categoria {
   paiId?: string;
 }
 
+export interface ParteCategoria {
+  categoriaId: string;
+  valor: Centavos;
+}
+
 export interface Transacao {
   id: string;
   contaId: string;
@@ -59,13 +64,31 @@ export interface Transacao {
   data: DataISO;
   descricao: string;
   criadaEm: number;
+  /** Quando dividida, categoriaId aponta para a primeira parte. */
+  partesCategoria?: ParteCategoria[];
   importacaoId?: string;
   /** Identificador único do lançamento no extrato OFX; usado para não importar duas vezes. */
   fitid?: string;
+  tipoOfx?: string;
   /** Etiquetas livres, normalizadas (minúsculas); ausente quando não há nenhuma. */
   tags?: string[];
   /** Presente em compras parceladas; as parcelas de uma compra compartilham o grupoId. */
   parcela?: { grupoId: string; numero: number; total: number };
+}
+
+/** Dados reutilizáveis de um lançamento rápido; não cria transação até ser confirmado. */
+export interface ModeloLancamento {
+  id: string;
+  nome: string;
+  descricao: string;
+  tipo: TipoMovimento;
+  contaId: string;
+  categoriaId: string;
+  /** Etiquetas normalizadas; ausente quando não há nenhuma. */
+  tags?: string[];
+  /** Ausente quando o valor deve ser informado a cada uso. */
+  valor?: Centavos;
+  criadoEm: number;
 }
 
 export interface Orcamento {
@@ -135,7 +158,7 @@ export interface PagamentoFatura {
   contaOrigemId: string;
 }
 
-/** Lançamento agendado (conta a pagar ou a receber); só vira transação quando é pago. */
+/** Lançamento agendado (conta a pagar ou a receber), com vínculo à transação quando é pago. */
 export interface Agendamento {
   id: string;
   descricao: string;
@@ -148,6 +171,8 @@ export interface Agendamento {
   serie?: { grupoId: string; numero: number; total: number };
   pagoEm?: DataISO;
   transacaoId?: string;
+  /** Na ausência deste campo, a baixa criou sua própria transação. */
+  baixaPorExtrato?: true;
   criadoEm: number;
 }
 
@@ -254,6 +279,8 @@ export interface AppState {
   beneficiarios?: DadosBeneficiarios;
   /** Desafios de economia; ausente em dados antigos. */
   desafios?: Desafio[];
+  /** Modelos do lançamento rápido; ausente em dados antigos, tratado como lista vazia. */
+  modelosLancamento?: ModeloLancamento[];
 }
 
 export type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string; campo?: string };

@@ -1,8 +1,27 @@
+import { bloqueioPeriodo } from './periodosConciliados';
 import { dataValida } from './date';
 import { novoId, proximoTempo } from './id';
-import { falha, ok, type AppState, type Centavos, type Conta, type DataISO, type Resultado } from './types';
+import { normalizarTexto } from './transacoes';
+import { falha, ok, type AppState, type Centavos, type Conta, type DataISO, type Resultado, type TipoMovimento } from './types';
 
 export const DESCRICAO_TRANSFERENCIA_MAX = 100;
+
+/**
+ * Uma das linhas importadas que deu origem à transferência. Guarda os dados usados pelas regras atuais
+ * de deduplicação de CSV e OFX, mesmo depois que a transação original foi removida.
+ */
+export interface OrigemTransferencia {
+  /** Id da transação substituída; útil para o histórico e para desfazer pelo histórico global. */
+  transacaoId: string;
+  importacaoId: string;
+  contaId: string;
+  data: DataISO;
+  tipo: TipoMovimento;
+  valor: Centavos;
+  descricao: string;
+  /** Identificador do extrato OFX/QFX, quando existia. */
+  fitid?: string;
+}
 
 /** Movimenta dinheiro entre duas contas; não é receita nem despesa. */
 export interface Transferencia {
@@ -14,9 +33,11 @@ export interface Transferencia {
   data: DataISO;
   descricao: string;
   criadaEm: number;
+  /** Presente só em transferências reconhecidas a partir de duas linhas importadas. */
+  origens?: OrigemTransferencia[];
 }
 
-export type DadosTransferencia = Omit<Transferencia, 'id' | 'criadaEm'>;
+export type DadosTransferencia = Omit<Transferencia, 'id' | 'criadaEm' | 'origens'>;
 
 export interface FiltroTransferencias {
   /** Conta que aparece como origem ou destino; vazio para todas. */
@@ -54,9 +75,33 @@ function validar(estado: AppState, dados: DadosTransferencia, anterior?: Transfe
 
 export const listaTransferencias = (estado: Pick<AppState, 'transferencias'>): Transferencia[] => estado.transferencias ?? [];
 
+/** Origens gravadas por transferências da conta, usadas na deduplicação das importações. */
+export function origensDaConta(estado: Pick<AppState, 'transferencias'>, contaId: string): OrigemTransferencia[] {
+  return listaTransferencias(estado)
+    .flatMap((transferencia) => transferencia.origens ?? [])
+    .filter((origem) => origem.contaId === contaId);
+}
+
+/** Transferência que já converteu alguma linha do lote informado. */
+export function transferenciaDaImportacao(estado: Pick<AppState, 'transferencias'>, importacaoId: string): Transferencia | undefined {
+  return listaTransferencias(estado).find((transferencia) => transferencia.origens?.some((origem) => origem.importacaoId === importacaoId));
+}
+
+/** Mesma chave usada pela deduplicação de CSV: data, efeito com sinal e descrição normalizada. */
+export function chaveOrigem(origem: Pick<OrigemTransferencia, 'data' | 'tipo' | 'valor' | 'descricao'>): string {
+  const efeito = origem.tipo === 'receita' ? origem.valor : -origem.valor;
+  return `${origem.data}|${efeito}|${normalizarTexto(origem.descricao)}`;
+}
+
+function bloqueioTransferencia(estado: AppState, dados: DadosTransferencia): string | undefined {
+  return bloqueioPeriodo(estado, dados.contaOrigemId, dados.data) ?? bloqueioPeriodo(estado, dados.contaDestinoId, dados.data);
+}
+
 export function criarTransferencia(estado: AppState, dados: DadosTransferencia): Resultado<AppState> {
   const v = validar(estado, dados);
   if (!v.ok) return v;
+  const bloqueio = bloqueioTransferencia(estado, v.valor);
+  if (bloqueio) return falha(bloqueio);
   const nova: Transferencia = { id: novoId(), ...v.valor, criadaEm: proximoTempo() };
   return ok({ ...estado, transferencias: [...listaTransferencias(estado), nova] });
 }
@@ -66,11 +111,20 @@ export function editarTransferencia(estado: AppState, id: string, dados: DadosTr
   if (!atual) return falha('Transferência não encontrada.');
   const v = validar(estado, dados, atual);
   if (!v.ok) return v;
+  const financeiroMudou = atual.data !== dados.data || atual.valor !== dados.valor;
+  for (const lado of ['contaOrigemId', 'contaDestinoId'] as const) {
+    if (!financeiroMudou && atual[lado] === dados[lado]) continue;
+    const bloqueio = bloqueioPeriodo(estado, atual[lado], atual.data) ?? bloqueioPeriodo(estado, dados[lado], dados.data);
+    if (bloqueio) return falha(bloqueio);
+  }
   return ok({ ...estado, transferencias: listaTransferencias(estado).map((t) => (t.id === id ? { ...t, ...v.valor } : t)) });
 }
 
 export function excluirTransferencia(estado: AppState, id: string): Resultado<AppState> {
-  if (!listaTransferencias(estado).some((t) => t.id === id)) return falha('Transferência não encontrada.');
+  const atual = listaTransferencias(estado).find((t) => t.id === id);
+  if (!atual) return falha('Transferência não encontrada.');
+  const bloqueio = bloqueioTransferencia(estado, atual);
+  if (bloqueio) return falha(bloqueio);
   return ok({ ...estado, transferencias: listaTransferencias(estado).filter((t) => t.id !== id) });
 }
 
