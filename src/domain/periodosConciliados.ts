@@ -19,11 +19,13 @@ export function bloqueioPeriodo(estado: AppState, contaId: string, data?: DataIS
   if (corte && (data === undefined || data <= corte)) return mensagemPeriodoProtegido(estado, contaId, corte);
 }
 
-type Movimento = Pick<Transacao, 'contaId' | 'data' | 'tipo' | 'valor'>;
+export type MovimentoFinanceiro = Pick<Transacao, 'contaId' | 'data' | 'tipo' | 'valor'>;
 
-export function bloqueioEdicaoTransacao(estado: AppState, antes: Movimento, depois: Movimento): string | undefined {
-  if (antes.contaId === depois.contaId && antes.data === depois.data && antes.tipo === depois.tipo && antes.valor === depois.valor) {
-    return undefined;
-  }
+export function mudouMovimentoFinanceiro(antes: MovimentoFinanceiro, depois: MovimentoFinanceiro): boolean {
+  return antes.contaId !== depois.contaId || antes.data !== depois.data || antes.tipo !== depois.tipo || antes.valor !== depois.valor;
+}
+
+export function bloqueioEdicaoTransacao(estado: AppState, antes: MovimentoFinanceiro, depois: MovimentoFinanceiro): string | undefined {
+  if (!mudouMovimentoFinanceiro(antes, depois)) return undefined;
   return bloqueioPeriodo(estado, antes.contaId, antes.data) ?? bloqueioPeriodo(estado, depois.contaId, depois.data);
 }

@@ -1,5 +1,5 @@
 import { saldoConta } from './contas';
-import { marcarDuplicatas, marcarRepresentadasPorTransferencia } from './csv';
+import { marcarDuplicatas, marcarRepresentadasPorTransferencia, type LinhaInterpretada } from './csv';
 import { dataValida } from './date';
 import { origensDaConta } from './transferencias';
 import { novoId, proximoTempo } from './id';
@@ -185,7 +185,7 @@ export function parseOfx(texto: string): Resultado<ArquivoOfx> {
 export type OrigemDuplicata = 'fitid' | 'dados' | 'transferencia';
 
 /** FITID já gravado em transação da conta tem prioridade; senão vale a regra data + valor + descrição do CSV. */
-export function marcarDuplicatasOfx(linhas: LinhaOfx[], estado: AppState, contaId: string): Map<number, OrigemDuplicata> {
+export function marcarDuplicatasOfx(linhas: (LinhaInterpretada & { fitid?: string })[], estado: AppState, contaId: string): Map<number, OrigemDuplicata> {
   const fitids = new Set(estado.transacoes.filter((t) => t.contaId === contaId && t.fitid).map((t) => t.fitid));
   const origens = origensDaConta(estado, contaId);
   const fitidsDeTransferencia = new Set(origens.flatMap((origem) => (origem.fitid ? [origem.fitid] : [])));
@@ -205,6 +205,7 @@ export interface ItemOfx {
   categoriaId: string;
   tags?: string[];
   fitid?: string;
+  tipoOfx?: string;
 }
 
 /** Grava todos os itens de uma vez ou nenhum, guardando o FITID e ligando tudo a uma importação desfazível. */
@@ -212,10 +213,13 @@ export function importarOfx(estado: AppState, contaId: string, itens: ItemOfx[],
   if (itens.length === 0) return falha('Nenhuma linha selecionada para importar.');
   const importacaoId = novoId();
   const novas: Transacao[] = [];
-  for (const { fitid, ...item } of itens) {
+  for (const { fitid, tipoOfx, ...item } of itens) {
     const v = validarTransacao(estado, { contaId, ...item });
     if (!v.ok) return falha(`Linha de ${item.data} ("${item.descricao}"): ${v.erro}`);
-    novas.push(comTags({ ...v.valor, id: novoId(), criadaEm: proximoTempo(), importacaoId, ...(fitid ? { fitid } : {}) }));
+    novas.push(comTags({
+      ...v.valor, id: novoId(), criadaEm: proximoTempo(), importacaoId,
+      ...(fitid ? { fitid } : {}), ...(tipoOfx ? { tipoOfx } : {}),
+    }));
   }
   const importacao: Importacao = { id: importacaoId, data: hoje, contaId, transacaoIds: novas.map((t) => t.id) };
   return ok({

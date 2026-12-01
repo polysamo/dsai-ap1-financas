@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { LinhaOrcamentoItem } from '../components/LinhaOrcamentoItem';
+import { RemanejamentoOrcamento } from '../components/RemanejamentoOrcamento';
 import { VoltarFechamento } from '../components/VoltarFechamento';
 import { Alerta, Botao, Cartao, EstadoVazio, TituloPagina } from '../components/ui';
 import { KpiCard, MonthPicker } from '../components/novos';
@@ -44,7 +45,10 @@ export function OrcamentoPage() {
       <TituloPagina descricao="Compare limites mensais e gastos por categoria para decidir onde ajustar." acoes={<Botao onClick={abrirPrimeiroLimite}>Definir limite</Botao>}>Orçamento</TituloPagina>
       <VoltarFechamento />
       <div className="orcamento-pagina">
-        <MonthPicker mes={mes} onChange={irPara} />
+        <div className="orcamento-controles-mensais">
+          <MonthPicker mes={mes} onChange={irPara} />
+          <RemanejamentoOrcamento key={mes} mes={mes} linhas={linhas} />
+        </div>
 
         {podeCopiar ? (
           <Alerta tipo="aviso">

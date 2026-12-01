@@ -20,7 +20,7 @@ import {
   type ArquivoOfx,
   type SaldoOfx,
 } from '../domain/ofx';
-import type { AppState } from '../domain/types';
+import type { AppState, Importacao } from '../domain/types';
 import { lerArquivoBuffer } from '../lib/download';
 import { useEstado, useStore } from '../state/store';
 
@@ -41,6 +41,7 @@ export function ImportarOfxPage() {
   const [contaId, setContaId] = useState('');
   const contaEfetiva = contasAtivas.some((c) => c.id === contaId) ? contaId : (contasAtivas[0]?.id ?? '');
   const [nomeArquivo, setNomeArquivo] = useState<string | null>(null);
+  const [revisaoArquivo, setRevisaoArquivo] = useState(0);
   const [arquivo, setArquivo] = useState<ArquivoOfx | null>(null);
   const [contaArquivo, setContaArquivo] = useState(0);
   const [selecao, setSelecao] = useState<Record<number, boolean>>({});
@@ -77,6 +78,7 @@ export function ImportarOfxPage() {
       }
       setArquivo(lido.valor);
       setNomeArquivo(file.name);
+      setRevisaoArquivo((v) => v + 1);
       setContaArquivo(0);
       setSelecao({});
       setCategoriasEscolhidas({});
@@ -115,25 +117,13 @@ export function ImportarOfxPage() {
       categoriaId: l.categoriaId ?? '',
       tags: sugerirTags(s, l.descricao, l.tipo),
       fitid: l.fitid,
+      tipoOfx: l.tipoOfx,
     }));
     return importarOfx(s, contaEfetiva, itens, hojeISO());
   };
 
-  const confirmar = () => {
-    if (!extrato) return;
-    let criada = '';
-    const r = store.aplicar((s) => {
-      const imp = criarLote(s);
-      if (!imp.ok) return imp;
-      criada = imp.valor.importacao.id;
-      return { ok: true, valor: imp.valor.estado };
-    });
-    if (!r.ok) {
-      setErro(r.erro);
-      return;
-    }
-    setErro(null);
-    setResumo({ importacaoId: criada, contaId: contaEfetiva, importadas: aImportar.length, ignoradas, comErro, saldoFinal: extrato.saldoFinal });
+  const mostrarResumo = (importacao: Importacao) => {
+    setResumo({ importacaoId: importacao.id, contaId: contaEfetiva, importadas: importacao.transacaoIds.length, ignoradas, comErro, saldoFinal: extrato?.saldoFinal ?? null });
     reiniciar();
   };
 
@@ -256,20 +246,16 @@ export function ImportarOfxPage() {
                 onCategoria={(i, c) => setCategoriasEscolhidas((s) => ({ ...s, [i]: c }))}
               />
               <AcoesImportacaoExtrato
+                key={JSON.stringify([revisaoArquivo, contaEfetiva, contaArquivo])}
                 className="ofx-pagina__acoes"
                 contaId={contaEfetiva}
                 linhas={linhas}
                 criarLote={criarLote}
                 saldoFinal={extrato.saldoFinal}
                 informarErro={setErro}
-              >
-                <Botao disabled={aImportar.length === 0} onClick={confirmar}>
-                  {aImportar.length === 1 ? 'Importar 1 transação' : `Importar ${aImportar.length} transações`}
-                </Botao>
-                <Botao variante="secundario" onClick={reiniciar}>
-                  Cancelar
-                </Botao>
-              </AcoesImportacaoExtrato>
+                onImportado={mostrarResumo}
+                onCancelar={reiniciar}
+              />
             </Cartao>
           </>
         ) : null}

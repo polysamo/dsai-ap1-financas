@@ -8,6 +8,7 @@ import { Drawer } from '../ds/Drawer';
 import { EmptyState } from '../components/EmptyState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ContaForm } from '../components/ContaForm';
+import { ExtratoConta } from '../components/ExtratoConta';
 import {
   ROTULO_TIPO_CONTA,
   arquivarConta,
@@ -124,7 +125,7 @@ export function ContasPage() {
           ) : null}
         </Drawer>
 
-        {ativas.length === 0 ? (
+        {estado.contas.length === 0 ? (
           <EmptyState titulo="Nenhuma conta ainda" descricao="Contas são onde seu dinheiro está: banco, carteira, cartão. Toda transação pertence a uma conta." acaoRotulo="Crie sua primeira conta" onAcao={() => setCriando(true)} />
         ) : null}
 
@@ -155,6 +156,7 @@ export function ContasPage() {
             <ul className="contas__grade">{arquivadas.map(linha)}</ul>
           </section>
         ) : null}
+        <ExtratoConta />
       </div>
 
       {excluindo ? (

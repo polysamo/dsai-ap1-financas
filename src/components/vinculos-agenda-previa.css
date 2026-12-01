@@ -1,0 +1,26 @@
+.vinculos-agenda__lista {
+  display: grid;
+  gap: var(--esp-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vinculos-agenda__linha {
+  display: grid;
+  gap: var(--esp-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vinculos-agenda__linha + .vinculos-agenda__linha {
+  border-top: 1px solid var(--cor-borda);
+  padding-top: var(--esp-3);
+}
+
+.vinculos-agenda__invalido {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+}

@@ -114,3 +114,64 @@ export function copiarMesAnterior(estado: AppState, mes: Mes): Resultado<AppStat
   const novos = origem.filter((o) => !existentes.has(o.categoriaId)).map((o) => ({ ...o, mes }));
   return ok({ ...estado, orcamentos: [...estado.orcamentos, ...novos] });
 }
+
+export interface LimiteRemanejado {
+  nome: string;
+  atual: Centavos | null;
+  novo: Centavos;
+  restante: Centavos;
+}
+
+interface PedidoRemanejamento {
+  mes: Mes;
+  origemId: string;
+  destinoId: string;
+  valor: Centavos | null;
+}
+
+export function simularRemanejamento(
+  estado: AppState,
+  { mes, origemId, destinoId, valor }: PedidoRemanejamento,
+): Resultado<{ estado: AppState; origem: LimiteRemanejado; destino: LimiteRemanejado }> {
+  if (!mesValido(mes)) return falha('Mês inválido.');
+
+  const linhas = linhasOrcamento(estado, mes);
+  const origem = linhas.find((linha) => linha.categoria.id === origemId);
+  if (!origem || origem.categoria.arquivada || origem.limite === null || origem.limite <= 0) {
+    return falha('Escolha uma categoria de despesa ativa com limite positivo no mês.', 'origem');
+  }
+  const destino = linhas.find((linha) => linha.categoria.id === destinoId);
+  if (!destino || destino.categoria.arquivada || origemId === destinoId) {
+    return falha('Escolha outra categoria de despesa ativa.', 'destino');
+  }
+  if (valor === null || !Number.isSafeInteger(valor) || valor <= 0) {
+    return falha('Informe um valor maior que zero, como 80,00.', 'valor');
+  }
+  if (valor > origem.limite) return falha('O valor excede o limite da origem.', 'valor');
+
+  const novoLimiteOrigem = origem.limite - valor;
+  const novoLimiteDestino = (destino.limite ?? 0) + valor;
+  if (!Number.isSafeInteger(novoLimiteOrigem) || !Number.isSafeInteger(novoLimiteDestino)) {
+    return falha('Os novos limites precisam ser valores válidos em centavos.', 'valor');
+  }
+
+  const reducao = definirLimite(estado, origemId, mes, novoLimiteOrigem);
+  if (!reducao.ok) return reducao;
+  const aumento = definirLimite(reducao.valor, destinoId, mes, novoLimiteDestino);
+  if (!aumento.ok) return aumento;
+
+  const totalAnterior = totaisOrcamento(linhas).limites;
+  const totalNovo = totaisOrcamento(linhasOrcamento(aumento.valor, mes)).limites;
+  if (totalNovo !== totalAnterior) {
+    return falha('O remanejamento mudaria a soma dos limites do mês. Quando a categoria pai tem limite, os limites das subcategorias ficam fora dessa soma.');
+  }
+  if (!Number.isSafeInteger(totalNovo)) {
+    return falha('A soma dos limites do mês é grande demais para conferir o remanejamento em centavos.');
+  }
+
+  return ok({
+    estado: aumento.valor,
+    origem: { nome: origem.nome, atual: origem.limite, novo: novoLimiteOrigem, restante: novoLimiteOrigem - origem.gasto },
+    destino: { nome: destino.nome, atual: destino.limite, novo: novoLimiteDestino, restante: novoLimiteDestino - destino.gasto },
+  });
+}
